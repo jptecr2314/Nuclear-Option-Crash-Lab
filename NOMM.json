@@ -1,0 +1,37 @@
+{
+  "id": "jp.nuclearoption.crashlab",
+  "displayName": "Nuclear Crash Lab",
+  "description": "Offline native damage and missile tests, in-game controls and selectable mod profiles.",
+  "authors": [
+    "jptecr2314"
+  ],
+  "tags": [
+    "Utility",
+    "Testing"
+  ],
+  "isClientOrServer": "Client",
+  "isAiAssisted": "True",
+  "autoUpdateArtifacts": "False",
+  "urls": [
+    {
+      "url": "https://github.com/jptecr2314/Nuclear-Option-Crash-Lab",
+      "name": "info"
+    },
+    {
+      "url": "https://github.com/jptecr2314/Nuclear-Option-Crash-Lab",
+      "name": "source"
+    }
+  ],
+  "artifacts": [
+    {
+      "fileName": "NuclearCrashLab-NOMM.zip",
+      "version": "0.4.0",
+      "category": "preRelease",
+      "type": "plugin",
+      "gameVersion": "0.34.6",
+      "downloadUrl": "https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases/download/v0.4.0/NuclearCrashLab-NOMM.zip",
+      "dependencies": [],
+      "hash": "sha256:8f84a9ac187fb853724aeaed15dbfa9ca26290772f05f17b84e0c818c50d9475"
+    }
+  ]
+}

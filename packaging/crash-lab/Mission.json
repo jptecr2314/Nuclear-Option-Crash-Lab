@@ -1,0 +1,585 @@
+{
+  "JsonVersion": 6,
+  "MapKey": {
+    "Type": "GameWorldPrefab",
+    "Path": "Terrain_naval"
+  },
+  "missionSettings": {
+    "description": "NuclearCrashLab-owned mission. Offline native damage testing. No campaign progress.",
+    "allowEventContent": false,
+    "Tags": [],
+    "playerMode": "Singleplayer",
+    "allowRespawn": true,
+    "playerStartingRank": 3,
+    "rankMultiplier": 1.0,
+    "successfulSortieBonus": 0.50266856,
+    "nuclearEscalationThreshold": 225.0,
+    "strategicEscalationThreshold": 1024.0,
+    "minRankTacticalWarhead": 0,
+    "minRankStrategicWarhead": 0,
+    "cameraStartPosition": {
+      "IsOverride": true,
+      "Value": {
+        "Position": {
+          "x": 2095.18555,
+          "y": 75.32856,
+          "z": 3401.968
+        },
+        "Rotation": {
+          "x": -0.0113580991,
+          "y": -0.76623,
+          "z": -0.013549054,
+          "w": 0.6423232
+        }
+      }
+    },
+    "missionRoads": {
+      "roads": []
+    },
+    "missionSeaLanes": {
+      "roads": []
+    },
+    "wrecksMaxNumber": 400,
+    "wrecksDecayTime": 120
+  },
+  "environment": {
+    "timeOfDay": 8.057142,
+    "timeFactor": 0,
+    "weatherIntensity": 0.3876116,
+    "cloudAltitude": 1800.0,
+    "windSpeed": 0,
+    "windTurbulence": 0,
+    "windHeading": 4.258,
+    "windRandomHeading": 180.0,
+    "moonPhase": 14.0
+  },
+  "aircraft": [],
+  "vehicles": [],
+  "ships": [],
+  "buildings": [],
+  "scenery": [],
+  "containers": [],
+  "missiles": [],
+  "pilots": [],
+  "factions": [
+    {
+      "factionName": "Boscali",
+      "preventJoin": false,
+      "preventDonation": false,
+      "supplies": [],
+      "startingBalance": 10000.0,
+      "playerJoinAllowance": 1225.0,
+      "playerTaxRate": 0.25,
+      "regularIncome": 0,
+      "excessFundsDistributePercent": 0.25,
+      "killReward": 3.0,
+      "airSkillMultiplier": 1.00562751,
+      "surfaceSkillMultiplier": 1.0,
+      "startingWarheads": 0,
+      "reserveWarheads": 0,
+      "reserveAirframes": 2,
+      "extraReservesPerPlayer": 1,
+      "AIAircraftLimit": 0,
+      "reduceAIPerFriendlyPlayer": 0.0,
+      "addAIPerEnemyPlayer": 0.0,
+      "restrictions": {
+        "aircraft": [],
+        "weapons": []
+      },
+      "cameraStartPosition": {
+        "IsOverride": true,
+        "Value": {
+          "Position": {
+            "x": 42576.543,
+            "y": 42.9803467,
+            "z": 121.707657
+          },
+          "Rotation": {
+            "x": 0.0102409674,
+            "y": -0.841765463,
+            "z": 0.0159783866,
+            "w": 0.5395098
+          }
+        }
+      }
+    },
+    {
+      "factionName": "Primeva",
+      "preventJoin": false,
+      "preventDonation": false,
+      "supplies": [],
+      "startingBalance": 10000.0,
+      "playerJoinAllowance": 1225.0,
+      "playerTaxRate": 0.25,
+      "regularIncome": 0,
+      "excessFundsDistributePercent": 0.25,
+      "killReward": 3.0,
+      "airSkillMultiplier": 1.0,
+      "surfaceSkillMultiplier": 1.0,
+      "startingWarheads": 0,
+      "reserveWarheads": 0,
+      "reserveAirframes": 0,
+      "extraReservesPerPlayer": 1,
+      "AIAircraftLimit": 0,
+      "reduceAIPerFriendlyPlayer": 0.0,
+      "addAIPerEnemyPlayer": 0.0,
+      "restrictions": {
+        "aircraft": [],
+        "weapons": []
+      },
+      "cameraStartPosition": {
+        "IsOverride": true,
+        "Value": {
+          "Position": {
+            "x": -38885.4141,
+            "y": 55.51981,
+            "z": 10201.3672
+          },
+          "Rotation": {
+            "x": 0.004659761,
+            "y": 0.4557609,
+            "z": -0.00238598743,
+            "w": 0.8900869
+          }
+        }
+      }
+    }
+  ],
+  "airbases": [
+    {
+      "IsOverride": true,
+      "faction": "Primeva",
+      "UniqueName": "Island5 Airstrip",
+      "DisplayName": "Opal Airport",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 99.909996,
+      "CaptureRange": 879.0,
+      "Center": {
+        "x": 42140.1,
+        "y": 9.64,
+        "z": -213.2
+      },
+      "SelectionPosition": {
+        "x": 42324.8,
+        "y": 6.65000057,
+        "z": 95.2
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": true,
+      "faction": "Boscali",
+      "UniqueName": "NE Airbase",
+      "DisplayName": "Cliffline Airbase",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0,
+      "CaptureRange": 1592.0,
+      "Center": {
+        "x": 69687.6,
+        "y": 11.58,
+        "z": 26056.8
+      },
+      "SelectionPosition": {
+        "x": 70792.99,
+        "y": 7.72999954,
+        "z": 26749.83
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": true,
+      "faction": "Boscali",
+      "UniqueName": "SE Airbase",
+      "DisplayName": "Ashwood Airbase",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0,
+      "CaptureRange": 2600.0,
+      "Center": {
+        "x": 74648.0,
+        "y": 0.0,
+        "z": -28520.0
+      },
+      "SelectionPosition": {
+        "x": 73798.7,
+        "y": 13.29,
+        "z": -30105.7
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": true,
+      "faction": "Boscali",
+      "UniqueName": "Island14 Airstrip",
+      "DisplayName": "Ashwood Auxiliary Airstrip",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0,
+      "CaptureRange": 1032.0,
+      "Center": {
+        "x": 55365.0,
+        "y": 10.0,
+        "z": -27038.0
+      },
+      "SelectionPosition": {
+        "x": 55121.8,
+        "y": 9.84,
+        "z": -27373.5
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": true,
+      "faction": "Primeva",
+      "UniqueName": "Island9 Airstrip",
+      "DisplayName": "Hogshead Airbase",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0,
+      "CaptureRange": 1100.0,
+      "Center": {
+        "x": -13454.6,
+        "y": 11.0,
+        "z": 30503.2
+      },
+      "SelectionPosition": {
+        "x": -13327.36,
+        "y": 11.038,
+        "z": 31289.8
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": true,
+      "faction": "Primeva",
+      "UniqueName": "SW Airbase",
+      "DisplayName": "Broken Atoll Airbase",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0,
+      "CaptureRange": 1394.0,
+      "Center": {
+        "x": -74591.8,
+        "y": 12.5,
+        "z": -28639.36
+      },
+      "SelectionPosition": {
+        "x": -75528.51,
+        "y": 9.38,
+        "z": -28557.09
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": true,
+      "faction": "Primeva",
+      "UniqueName": "NW Airbase",
+      "DisplayName": "Harmony Sands Airstrip",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0,
+      "CaptureRange": 2283.0,
+      "Center": {
+        "x": -75861.8359,
+        "y": 13.6,
+        "z": 33605.4922
+      },
+      "SelectionPosition": {
+        "x": -76375.8359,
+        "y": 10.97,
+        "z": 33652.69
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": true,
+      "faction": "Primeva",
+      "UniqueName": "Island7 Airstrip",
+      "DisplayName": "Bifurca Airport",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0,
+      "CaptureRange": 713.0,
+      "Center": {
+        "x": -37929.875,
+        "y": 14.6,
+        "z": 11240.9443
+      },
+      "SelectionPosition": {
+        "x": -38201.08,
+        "y": 14.6,
+        "z": 11257.0439
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": false,
+      "faction": "Primeva",
+      "UniqueName": "WestCoastLanding",
+      "DisplayName": "West Coast Landing",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 61.4179077,
+      "CaptureRange": 608.2432,
+      "Center": {
+        "x": -39755.97,
+        "y": 17.2852173,
+        "z": -9768.758
+      },
+      "SelectionPosition": {
+        "x": -39645.99,
+        "y": 21.8273659,
+        "z": -9839.958
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [
+        {
+          "x": -39853.0742,
+          "y": 16.8966064,
+          "z": -9735.3125
+        },
+        {
+          "x": -39879.0664,
+          "y": 17.4331055,
+          "z": -9796.645
+        }
+      ],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": true,
+      "faction": "Primeva",
+      "UniqueName": "City Airport",
+      "DisplayName": "Feldspar International",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 100.0,
+      "CaptureRange": 2100.0,
+      "Center": {
+        "x": 2206.0,
+        "y": 8.08,
+        "z": 4153.0
+      },
+      "SelectionPosition": {
+        "x": 1847.0,
+        "y": 8.975,
+        "z": 3635.0
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": false,
+      "faction": "Primeva",
+      "UniqueName": "Camp_Westpoint",
+      "DisplayName": "Camp Westpoint",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0003462,
+      "CaptureRange": 510.30658,
+      "Center": {
+        "x": -13590.3262,
+        "y": 6.951233,
+        "z": -912.4914
+      },
+      "SelectionPosition": {
+        "x": -13598.4043,
+        "y": 9.750488,
+        "z": -955.2906
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [
+        {
+          "x": -13612.6514,
+          "y": 9.777039,
+          "z": -995.797546
+        }
+      ],
+      "ServicePoints": [
+        {
+          "x": -13609.4033,
+          "y": 9.762817,
+          "z": -986.5616
+        }
+      ],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": false,
+      "faction": "Primeva",
+      "UniqueName": "Shorepoint_East",
+      "DisplayName": "Bridgehead Operations Base",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 99.909996,
+      "CaptureRange": 681.7014,
+      "Center": {
+        "x": 18392.53,
+        "y": 8.774261,
+        "z": 778.4531
+      },
+      "SelectionPosition": {
+        "x": 18338.2969,
+        "y": 8.161957,
+        "z": 800.9256
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [
+        {
+          "x": 18395.0586,
+          "y": 8.7855835,
+          "z": 773.4811
+        }
+      ],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": false,
+      "faction": "Primeva",
+      "UniqueName": "riven_beach",
+      "DisplayName": "ww",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 99.909996,
+      "CaptureRange": 314.4281,
+      "Center": {
+        "x": 17063.0742,
+        "y": 6.41624832,
+        "z": 8739.294
+      },
+      "SelectionPosition": {
+        "x": 17065.7227,
+        "y": 8.374008,
+        "z": 8691.176
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [
+        {
+          "x": 17109.4238,
+          "y": 9.623993,
+          "z": 8657.436
+        },
+        {
+          "x": 17075.7363,
+          "y": 9.561661,
+          "z": 8650.313
+        }
+      ],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    },
+    {
+      "IsOverride": false,
+      "faction": "Primeva",
+      "UniqueName": "Southgate_CBD",
+      "DisplayName": "Southgate Plaza",
+      "Disabled": false,
+      "Capturable": true,
+      "CaptureDefense": 10.0,
+      "CaptureRange": 819.9053,
+      "Center": {
+        "x": -13217.3008,
+        "y": 10.2998161,
+        "z": -4234.037
+      },
+      "SelectionPosition": {
+        "x": -13211.416,
+        "y": 10.2965736,
+        "z": -4178.593
+      },
+      "Tower": "",
+      "VerticalLandingPoints": [
+        {
+          "x": -13236.6973,
+          "y": 10.3167114,
+          "z": -4221.023
+        }
+      ],
+      "ServicePoints": [],
+      "roads": {
+        "roads": []
+      },
+      "runways": []
+    }
+  ],
+  "objectives": [
+    {
+      "Type": "None",
+      "UniqueName": "Mission Start",
+      "Faction": "Boscali",
+      "DisplayName": "",
+      "Hidden": true,
+      "Outcomes": []
+    }
+  ],
+  "outcomes": []
+}
