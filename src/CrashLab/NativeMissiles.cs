@@ -34,8 +34,9 @@ namespace NuclearCrashLab
    trialMissile=null;missileAttempted=false;nextMissileSample=0;missileEvents.Clear();missileFlight.Clear();
    state.MissilesLaunched=state.MissileDetonations=0;state.MissileLaunchTime=-1;state.MissileClosestDistance=-1;state.MissileStatus=scenario.MissileEnabled?"Ready":"Disabled";
   }
-  void FireTrialMissile()
+  void FireTrialMissile(bool fromCamera=false)
   {
+   if(fromCamera){CheckCameraFire();scenario.MissileEnabled=true;scenario.MissileAutomatic=false;scenario.MissileKey=draft.MissileKey;}
    if(!scenario.MissileEnabled)throw new Exception("Enable the missile trial before preparing the vehicle");
    if(state.Phase!="Running"||Time.timeScale<=0||!target||busy)throw new Exception("Release/resume the prepared vehicle before firing");
    if(missileAttempted)throw new Exception("One missile per trial; repeat to launch again");
@@ -52,6 +53,7 @@ namespace NuclearCrashLab
     var aim=target.transform.position;var position=aim+direction*scenario.MissileDistance;
     if(owned.Where(p=>p).SelectMany(p=>p.GetComponentsInChildren<Collider>()).Any(c=>c.enabled&&!c.isTrigger&&c.bounds.Contains(position)))throw new Exception("Missile launch point is inside the test vehicle; increase distance");
     var rotation=Quaternion.LookRotation((aim-position).normalized,Vector3.up);
+    if(fromCamera){position=camera.transform.position+camera.transform.forward*3;rotation=camera.transform.rotation;CheckCameraMuzzle(position);}
     var velocity=rotation*Vector3.forward*(scenario.MissileSpeedKmh/3.6f);
     GlobalPosition previousCue;bool hadCue=owner.NetworkHQ.TryGetKnownPosition(target,out previousCue);
     if(scenario.MissilePrelaunchCue){
@@ -65,10 +67,10 @@ namespace NuclearCrashLab
     trialMissile=Object.FindObjectOfType<Spawner>().SpawnMissile(definition,position,rotation,velocity,target,owner);
     if(!trialMissile)throw new Exception("Native missile spawn returned no missile");
     state.MissilesLaunched=1;state.MissileLaunchTime=Time.time-began;state.MissileStatus="Launched";
-    missileEvents.Add(new{type="launch",time=state.MissileLaunchTime,frame=state.Frames,key=definition.jsonKey,owner=owner.name,ownerFaction=owner.NetworkHQ.name,targetFaction=target.NetworkHQ?target.NetworkHQ.name:"",position=new[]{position.x,position.y,position.z},velocity=new[]{velocity.x,velocity.y,velocity.z},target=target.name,nativeSpawner=true,prelaunchDesignation=scenario.MissilePrelaunchCue});
+    missileEvents.Add(new{type="launch",fromCamera,time=state.MissileLaunchTime,frame=state.Frames,key=definition.jsonKey,owner=owner.name,ownerFaction=owner.NetworkHQ.name,targetFaction=target.NetworkHQ?target.NetworkHQ.name:"",position=new[]{position.x,position.y,position.z},velocity=new[]{velocity.x,velocity.y,velocity.z},target=target.name,nativeSpawner=true,prelaunchDesignation=scenario.MissilePrelaunchCue});
     state.Message="Native missile launched: "+definition.jsonKey;WriteMissileReport();SaveState();
    }
-   catch(Exception e){state.MissileStatus="Launch failed";missileEvents.Add(new{type="launch-error",time=Time.time-began,message=e.Message});WriteMissileReport();throw;}
+   catch(Exception e){if(!trialMissile)missileAttempted=false;state.MissileStatus="Launch failed";missileEvents.Add(new{type="launch-error",time=Time.time-began,message=e.Message});WriteMissileReport();throw;}
   }
   void UpdateMissileTrial()
   {

@@ -13,9 +13,11 @@ namespace NuclearCrashLab {
   readonly Dictionary<string,string> numberText=new Dictionary<string,string>();readonly HashSet<string> invalidNumbers=new HashSet<string>();
   string vehicleFilter="",uiMessage="";
   static readonly string[] surfaceOptions={"Flat","Wall","Ramp","Obstacles","NativeRunway","NativeTerrain","NativeWater"};
-  static readonly string[] cameraOptions={"Auto","Follow","Fixed","Orbit","Free"};
+  static readonly string[] cameraOptions={"Auto","Follow","Fixed","Orbit","Free","Cockpit"};
   static readonly string[] diagnosticsOptions={"None","Health","Colliders","Joints"};
-  bool PointerOverPanel(){return panelVisible&&panelRect.Contains(new Vector2(Input.mousePosition.x,Screen.height-Input.mousePosition.y));}
+  bool textEntryFocused,clearTextFocusRequested;
+  bool PointerOverPanel(){var p=LabMouse!=null?LabMouse.position.ReadValue():new Vector2(Input.mousePosition.x,Input.mousePosition.y);return panelVisible&&panelRect.Contains(new Vector2(p.x,Screen.height-p.y));}
+  string TextEntry(string name,string value,params GUILayoutOption[] options){GUI.SetNextControlName("CrashLabText:"+name);return GUILayout.TextField(value,options);}
   void RefreshPanelCatalog(){
    panelCatalog=JsonConvert.DeserializeObject<CatalogEntry[]>(File.ReadAllText(Path.Combine(root,"catalog.json")));
    panelMissiles=JsonConvert.DeserializeObject<EquipmentOption[]>(File.ReadAllText(Path.Combine(root,"missiles.json")));
@@ -27,10 +29,10 @@ namespace NuclearCrashLab {
   void SubmitUI(string action){UIAction(()=>{if(invalidNumbers.Count>0)throw new Exception("Finish entering valid numbers before starting a trial");Handle(new Command{Id=Guid.NewGuid().ToString(),Action=action,Scenario=(action=="prepare"||action=="run"||action=="camera")?draft.Copy():null});});}
   void FloatInput(string field,string label){
    var info=typeof(Scenario).GetField(field);if(!numberText.TryGetValue(field,out var text))numberText[field]=text=((float)info.GetValue(draft)).ToString("G6",CultureInfo.InvariantCulture);
-   GUILayout.BeginHorizontal();GUILayout.Label(label,GUILayout.ExpandWidth(true));string edited=GUILayout.TextField(text,GUILayout.Width(96));GUILayout.EndHorizontal();
+   GUILayout.BeginHorizontal();GUILayout.Label(label,GUILayout.ExpandWidth(true));string edited=TextEntry(field,text,GUILayout.Width(96));GUILayout.EndHorizontal();
    if(edited!=text){numberText[field]=edited;if(float.TryParse(edited,NumberStyles.Float,CultureInfo.InvariantCulture,out var value)&&!float.IsNaN(value)&&!float.IsInfinity(value)){info.SetValue(draft,value);invalidNumbers.Remove(field);}else invalidNumbers.Add(field);}
   }
-  void IntInput(string field,string label){var info=typeof(Scenario).GetField(field);if(!numberText.TryGetValue(field,out var text))numberText[field]=text=((int)info.GetValue(draft)).ToString();GUILayout.BeginHorizontal();GUILayout.Label(label);string edited=GUILayout.TextField(text,GUILayout.Width(96));GUILayout.EndHorizontal();if(edited!=text){numberText[field]=edited;if(int.TryParse(edited,out var value)){info.SetValue(draft,value);invalidNumbers.Remove(field);}else invalidNumbers.Add(field);}}
+  void IntInput(string field,string label){var info=typeof(Scenario).GetField(field);if(!numberText.TryGetValue(field,out var text))numberText[field]=text=((int)info.GetValue(draft)).ToString();GUILayout.BeginHorizontal();GUILayout.Label(label);string edited=TextEntry(field,text,GUILayout.Width(96));GUILayout.EndHorizontal();if(edited!=text){numberText[field]=edited;if(int.TryParse(edited,out var value)){info.SetValue(draft,value);invalidNumbers.Remove(field);}else invalidNumbers.Add(field);}}
   string Cycle(string caption,string current,string[] options){
    GUILayout.Label(caption);GUILayout.BeginHorizontal();int index=Math.Max(0,Array.IndexOf(options,current));if(GUILayout.Button("<",GUILayout.Width(32)))index=(index+options.Length-1)%options.Length;GUILayout.Label(options[index],GUI.skin.box,GUILayout.ExpandWidth(true));if(GUILayout.Button(">",GUILayout.Width(32)))index=(index+1)%options.Length;GUILayout.EndHorizontal();return options[index];
   }
@@ -39,12 +41,14 @@ namespace NuclearCrashLab {
   }
   void DrawInGamePanel(){
    if(GameManager.gameState==GameState.Multiplayer)return;
+   if(labActive&&ready&&scenario.CameraMode=="Free")GUI.Label(new Rect(Screen.width*.5f-5,Screen.height*.5f-10,20,20),"+");
    if(labActive&&!panelVisible&&GUI.Button(new Rect(16,18,210,32),"Show Crash Lab controls"))panelVisible=true;
    if(!panelVisible)return;
    panelRect.width=Math.Min(438,Screen.width-24);panelRect.height=Math.Max(260,Math.Min(690,Screen.height-72));panelRect.x=Mathf.Clamp(panelRect.x,0,Math.Max(0,Screen.width-panelRect.width));panelRect.y=Mathf.Clamp(panelRect.y,0,Math.Max(0,Screen.height-panelRect.height));
-   panelRect=GUI.Window(284030,panelRect,DrawPanelWindow,"NUCLEAR CRASH LAB  0.4.0");
+   panelRect=GUI.Window(284030,panelRect,DrawPanelWindow,"NUCLEAR CRASH LAB  0.5.0");
   }
   void DrawPanelWindow(int id){
+   if(clearTextFocusRequested){GUI.FocusControl(null);GUIUtility.keyboardControl=0;clearTextFocusRequested=false;textEntryFocused=false;}
    var oldColor=GUI.color;GUI.color=new Color(.10f,.12f,.14f,.98f);GUI.DrawTexture(new Rect(1,22,panelRect.width-2,panelRect.height-23),Texture2D.whiteTexture);GUI.color=oldColor;
    GUILayout.Label(labActive?state.Phase+"  |  "+state.Vehicle:"Offline native damage testing");
    if(!labActive){
@@ -57,7 +61,7 @@ namespace NuclearCrashLab {
     panelTab=GUILayout.Toolbar(panelTab,new[]{"Scenario","Missile","Loadout","Camera","Files"});
     panelScroll=GUILayout.BeginScrollView(panelScroll,GUILayout.ExpandHeight(true));
     if(panelTab==0){
-     GUILayout.Label("Find vehicle");vehicleFilter=GUILayout.TextField(vehicleFilter);
+     GUILayout.Label("Find vehicle");vehicleFilter=TextEntry("vehicleFilter",vehicleFilter);
      var visible=panelCatalog.Where(e=>string.IsNullOrWhiteSpace(vehicleFilter)||(e.Name+" "+e.Key).IndexOf(vehicleFilter,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
      if(visible.Length>0){int previous=Array.FindIndex(visible,e=>e.Key==draft.VehicleKey);int selected=CycleItem("Vehicle ("+visible.Length+")",previous,visible.Select(e=>e.Name).ToArray());if(previous!=selected||previous<0){draft.VehicleKey=visible[selected].Key;draft.Weapons=null;draft.LiveryIndex=-1;}}
      else GUILayout.Label("No matching loaded vehicles.");
@@ -82,13 +86,20 @@ namespace NuclearCrashLab {
      draft.CameraMode=Cycle("Camera",draft.CameraMode,cameraOptions);draft.DiagnosticMode=Cycle("Overlay",draft.DiagnosticMode,diagnosticsOptions);
      FloatInput("CameraX","Camera offset X (m)");FloatInput("CameraY","Camera offset Y (m)");FloatInput("CameraZ","Camera offset Z (m)");draft.ShowPrediction=GUILayout.Toggle(draft.ShowPrediction,"Show approximate ballistic prediction");
      if(GUILayout.Button("Apply camera / overlay"))SubmitUI("camera");
+     FloatInput("CameraSpeed","Free camera speed (m/s)");FloatInput("CameraSensitivity","Mouse sensitivity (degrees/pixel)");
+     scenario.CameraSpeed=Mathf.Clamp(draft.CameraSpeed,1,1000);scenario.CameraSensitivity=Mathf.Clamp(draft.CameraSensitivity,.001f,2);
+     GUILayout.Label("Free view: WASD / QE moves, Shift boosts, hold RMB to look. "+cockpitKey.Value+" toggles cockpit/free view.");
+     if(panelMissiles.Length>0){int selected=CycleItem("Camera-fired missile ("+cameraMissileKey.Value+")",Array.FindIndex(panelMissiles,e=>e.Key==draft.MissileKey),panelMissiles.Select(e=>e.Name).ToArray());draft.MissileKey=panelMissiles[selected].Key;}
+     GUI.enabled=state.Phase=="Running"&&!state.Paused&&state.MissilesLaunched==0;if(GUILayout.Button("Launch missile from camera ("+cameraMissileKey.Value+")"))UIAction(()=>FireTrialMissile(true));GUI.enabled=true;
+     if(shells.Length>0){int selected=CycleItem("Native ballistic gun / ammunition",Array.FindIndex(shells,e=>e.Key==draft.ShellKey),shells.Select(e=>e.Name).ToArray());draft.ShellKey=shells[selected].Key;}
+     GUI.enabled=state.Phase=="Running"&&!state.Paused;if(GUILayout.Button("Fire one native shell ("+cameraShellKey.Value+")"))UIAction(FireCameraShell);GUI.enabled=true;
      IntInput("RecordWidth","Capture width");IntInput("RecordHeight","Capture height");IntInput("RecordFps","Video frames per second");
      if(GUILayout.Button("Save HDR-to-SDR screenshot"))SubmitUI("screenshot");
      GUI.enabled=state.Phase=="Running"&&!state.Paused&&!state.Recording;if(GUILayout.Button("Start optional video recording"))UIAction(()=>Handle(new Command{Id=Guid.NewGuid().ToString(),Action="record",Scenario=draft.Copy()}));GUI.enabled=true;
      if(state.Recording&&GUILayout.Button("Stop video recording"))SubmitUI("stop-record");
-     GUILayout.Label("MP4 requires your own FFmpeg. Video export timing is separate from real-time FPS. RMB + WASD/QE moves the free camera.");
+     GUILayout.Label("Camera firing requires a running trial and a position outside the vehicle. One missile per trial; shells use native ballistics and damage. Cockpit view uses the native seat viewpoint, without the flight HUD. MP4 requires your own FFmpeg.");
     }else{
-     GUILayout.Label("Output folder: "+outputRoot);GUILayout.Label("Optional FFmpeg executable:");string value=GUILayout.TextField(encoderSetting.Value);if(value!=encoderSetting.Value)encoderSetting.Value=value;
+     GUILayout.Label("Output folder: "+outputRoot);GUILayout.Label("Optional FFmpeg executable:");string value=TextEntry("ffmpeg",encoderSetting.Value);if(value!=encoderSetting.Value)encoderSetting.Value=value;
      if(GUILayout.Button("Save current preset"))UIAction(()=>{Directory.CreateDirectory(outputRoot);File.WriteAllText(Path.Combine(outputRoot,"preset.json"),JsonConvert.SerializeObject(draft,Formatting.Indented));uiMessage="Preset saved.";});
      if(GUILayout.Button("Load saved preset"))UIAction(()=>{var loaded=JsonConvert.DeserializeObject<Scenario>(File.ReadAllText(Path.Combine(outputRoot,"preset.json")));Validate(loaded);draft=loaded;numberText.Clear();invalidNumbers.Clear();});
      if(GUILayout.Button("Run preset twice (A/B repeatability)"))UIAction(()=>{Validate(draft);Handle(new Command{Id=Guid.NewGuid().ToString(),Action="batch",Trials=new[]{draft.Copy(),draft.Copy()}});});
@@ -105,6 +116,7 @@ namespace NuclearCrashLab {
    if(!string.IsNullOrEmpty(uiMessage))GUILayout.Label(uiMessage);
    if(GUILayout.Button("Hide panel"))panelVisible=false;
    GUI.DragWindow(new Rect(0,0,panelRect.width,22));
+   textEntryFocused=GUI.GetNameOfFocusedControl().StartsWith("CrashLabText:",StringComparison.Ordinal);
   }
  }
 }

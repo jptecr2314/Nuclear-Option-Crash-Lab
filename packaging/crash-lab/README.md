@@ -1,9 +1,9 @@
-# Nuclear Crash Lab 0.4.0
+# Nuclear Crash Lab 0.5.0
+
+[Download v0.5.0](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases/download/v0.5.0/NuclearCrashLab-NOMM.zip) | [Repository and source](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab)
 
 An offline damage-testing laboratory inside Nuclear Option. No external launcher,
 separate game copy or PowerShell is required to use the mod.
-
-[Download v0.4.0](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases/download/v0.4.0/NuclearCrashLab-NOMM.zip) | [Releases](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases)
 
 ## Install and open
 
@@ -51,6 +51,26 @@ Pause/Resume control an active trial. **End laboratory and return to menu**
 restores the normal interface and session settings. An isolated mod profile also
 restarts the normal game; the all-mods session returns to the menu directly.
 
+## Camera and camera-fired weapons
+
+- **Free**: WASD moves, Q/E lowers/raises the camera; Shift boosts speed.
+  Hold RMB to look. Speed and mouse sensitivity are adjustable in the Camera tab.
+  Free-camera position is stored in the game's global coordinates, so floating
+  origin shifts do not snap it back to an old local position. Movement works while paused.
+- **C** toggles cockpit/free view. Cockpit uses the vehicle's native seat viewpoint
+  and follows its structure; it is a diagnostic view without the full flight HUD/MFD system.
+  Vehicles without a cockpit viewpoint fall back to Free.
+- **K** launches the selected missile from the camera in its current direction.
+  Native seeker, guidance, fuze and damage remain active; one missile per trial.
+- **J** fires one round from the selected native ballistic gun/ammunition.
+  BulletSim supplies trajectory, penetration and damage; guided gun projectiles
+  are excluded from this ballistic list. At most 64 camera-fired shells can be active.
+
+Select ammunition in the Camera tab. Camera firing requires a running, unpaused
+trial and a muzzle point outside the test vehicle. Buttons provide the same actions.
+Hotkeys ignore text entry and unfocused game windows; they are configurable in
+the mod configuration and remain inactive outside the laboratory. F8 is not used.
+
 ## Results and capture
 
 By default, results are saved in `NuclearCrashLab` under the game's persistent
@@ -74,17 +94,6 @@ background writer drains queued frames; if it cannot keep up, recording stops
 with an explicit error rather than silently dropping frames. Try 1280x720/30
 first. Video uses a fixed simulation capture cadence: exported video FPS is
 not real-time game FPS. Leave recording off when measuring real-time performance.
-
-## Validation
-
-The 0.4.0 build passed 31 native checks covering all-enabled, vanilla, PB-22-only
-and PB-22 + Courier startup, dependency inclusion, physical damage, normal-game
-restoration and unchanged source plugin/configuration files. NOMM 5.6 recognized
-the package. The included source rebuilds to the tested DLL SHA-256 recorded in
-`validation.json`. These are representative Windows cases.
-
-The release can be installed locally through NOMM; publication in its community
-catalogue is a separate step and is not claimed here.
 
 ## Scope and source
 
@@ -110,3 +119,7 @@ Source is supplied for review; no new project-wide open-source license is implie
 
 Tested on Windows with representative native aircraft and a selected aircraft
 mod. This does not certify every aircraft, operating system or weak-PC workload.
+
+## Validation of 0.5.0
+
+13 native checks passed on this DLL: input events, origin shifts, cockpit view, camera-fired ballistic and missile damage, and cleanup. `validation.json` records the exact binary. Earlier profile/aircraft tests belong to their respective versions; these representative Windows tests are not universal mod or hardware certification. The NOMM community catalogue is a separate publication step.

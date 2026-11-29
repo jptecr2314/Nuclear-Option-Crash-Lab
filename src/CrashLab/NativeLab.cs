@@ -16,7 +16,7 @@ using Player=NuclearOption.Networking.Player;
 
 namespace NuclearCrashLab
 {
- [BepInPlugin("jp.nuclearoption.crashlab", "Nuclear Option Crash Lab", "0.4.0")]
+ [BepInPlugin("jp.nuclearoption.crashlab", "Nuclear Option Crash Lab", "0.5.0")]
  public sealed partial class NativeLab:BaseUnityPlugin
  {
   internal static NativeLab Instance;
@@ -26,7 +26,7 @@ namespace NuclearCrashLab
   Vector3 anchorOffset=new Vector3(1500,500,1000),lastReference;Camera camera;Behaviour cameraController;
   bool ready,busy,overlay=true;float began,nextPoll,nextStatus,nextSample;int takeIndex;
   StreamWriter telemetry,contacts;VideoEncoder encoder;RenderTexture captureTarget;bool capturing;
-  Vector3 freePosition;float freeYaw,freePitch;string pendingCapture;
+  string pendingCapture;
   readonly List<Object> stageObjects=new List<Object>();
   internal static Type Find(string name)=>AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType(name,false)).FirstOrDefault(t=>t!=null)??AccessTools.TypeByName(name);
   static readonly Dictionary<Type,Dictionary<string,FieldInfo>> optionalFields=new Dictionary<Type,Dictionary<string,FieldInfo>>();
@@ -72,11 +72,12 @@ namespace NuclearCrashLab
    new Harmony("jp.nuclearoption.crashlab.local-ui").CreateClassProcessor(typeof(LabLocalAircraftUI)).Patch();
    new Harmony("jp.nuclearoption.crashlab.hud-reports").CreateClassProcessor(typeof(LabAircraftReport)).Patch();
    new Harmony("jp.nuclearoption.crashlab.target-camera").CreateClassProcessor(typeof(LabTargetCameraDetach)).Patch();
+   new Harmony("jp.nuclearoption.crashlab.camera-origin").CreateClassProcessor(typeof(LabCameraOrigin)).Patch();
    CreateLabCamera();DisableNativeHUDUpdates();
    var catalog=Encyclopedia.Lookup.Values.OfType<UnitDefinition>().Where(d=>d&&d.unitPrefab&&(d.unitPrefab.GetComponent<Aircraft>()||d.unitPrefab.GetComponent<GroundVehicle>()||d.unitPrefab.GetComponent<Ship>())).GroupBy(d=>d.jsonKey).Select(g=>g.First()).Select(d=>new CatalogEntry{Key=d.jsonKey,Name=string.IsNullOrEmpty(d.unitName)?d.name:d.unitName,Code=(d as AircraftDefinition)?.code,Kind=d.unitPrefab.GetComponent<Aircraft>()?"Aircraft":d.unitPrefab.GetComponent<Ship>()?"Ship":"Ground vehicle"}).OrderBy(d=>d.Kind).ThenBy(d=>d.Key).ToArray();
    foreach(var entry in catalog){if(entry.Key=="jp_superheavy_ground_test")entry.Name="Courier";if(entry.Key=="jp_bg280_bomber")entry.Name="Bastion";}
    Atomic(Path.Combine(root,"catalog.json"),catalog);Atomic(Path.Combine(root,"engine.json"),new{product=Application.productName,unity=Application.unityVersion,gameAssembly=Hash(typeof(Aircraft).Assembly.Location),nativePhysics=true,damageOverride=false,vehicleCount=catalog.Length});
-   ExportEquipment();ExportMissiles();BuildArena();Time.timeScale=0;LoadingStage("Ready");
+   ExportEquipment();ExportMissiles();ExportShells();BuildArena();Time.timeScale=0;LoadingStage("Ready");
   }
   static string Hash(string path){using(var h=System.Security.Cryptography.SHA256.Create())using(var f=File.OpenRead(path))return BitConverter.ToString(h.ComputeHash(f)).Replace("-","").ToLowerInvariant();}
   void Update()
@@ -98,17 +99,7 @@ namespace NuclearCrashLab
    captureSession?.Refresh();
    if(reference&&reference.transform.position!=lastReference){arena.transform.position=reference.transform.position+anchorOffset;lastReference=reference.transform.position;}
    Vector3 center=arena.transform.position;Vector3 focus=target?target.transform.position:center+new Vector3(0,15,0);
-   if(scenario.CameraMode=="Auto")AutoCamera();
-   else if(scenario.CameraMode=="Free")
-   {
-    if(Input.GetMouseButton(1)&&!PointerOverPanel()){freeYaw+=Input.GetAxis("Mouse X")*2;freePitch=Mathf.Clamp(freePitch-Input.GetAxis("Mouse Y")*2,-85,85);camera.transform.rotation=Quaternion.Euler(freePitch,freeYaw,0);Vector3 move=new Vector3(Input.GetAxisRaw("Horizontal"),0,Input.GetAxisRaw("Vertical"));if(Input.GetKey(KeyCode.E))move.y++;if(Input.GetKey(KeyCode.Q))move.y--;freePosition+=camera.transform.rotation*move*(Input.GetKey(KeyCode.LeftShift)?120:35)*Time.unscaledDeltaTime;}
-    camera.transform.position=freePosition;
-   }
-   else
-   {
-    Vector3 offset=new Vector3(scenario.CameraX,scenario.CameraY,scenario.CameraZ);if(scenario.CameraMode=="Orbit")offset=Quaternion.Euler(0,Time.unscaledTime*7,0)*offset;
-    camera.transform.position=(scenario.CameraMode=="Fixed"?center:focus)+offset;camera.transform.LookAt(scenario.CameraMode=="Fixed"?center+Vector3.up*5:focus,Vector3.up);
-   }
+   UpdateLabCamera();
    if(pendingCapture!=null){string path=pendingCapture;pendingCapture=null;Capture(path,false);}
    if(state.Recording&&Time.timeScale>0)Capture(null,true);
   }
@@ -128,6 +119,12 @@ namespace NuclearCrashLab
    if(command.Action=="panel"){panelVisible=!panelVisible;return;}
    if(IsPrivateProfile&&command.Action=="panel-tab"){if(command.Index<0||command.Index>4)throw new Exception("Unknown panel tab");panelTab=command.Index;panelVisible=true;return;}
    if(IsPrivateProfile&&command.Action=="panel-frame"){StartCoroutine(SavePanelFrame());return;}
+   if(IsPrivateProfile&&command.Action=="camera-info"){SaveCameraInfo();return;}
+   if(IsPrivateProfile&&command.Action=="camera-input"){TestCameraInput(command);return;}
+   if(IsPrivateProfile&&command.Action=="camera-input-remove"){RemoveCameraTestInput();return;}
+   if(IsPrivateProfile&&command.Action=="camera-shift"){var origin=Object.FindObjectOfType<FloatingOrigin>();AccessTools.Method(typeof(FloatingOrigin),"OriginShift").Invoke(origin,new object[]{new Vector3(command.X,command.Y,command.Z)});return;}
+   if(IsPrivateProfile&&command.Action=="camera-pose"){camera.transform.SetPositionAndRotation(new Vector3(command.X,command.Y,command.Z),Quaternion.LookRotation((target.transform.position-new Vector3(command.X,command.Y,command.Z)).normalized));SeedFreeCamera();return;}
+   if(IsPrivateProfile&&command.Action=="camera-aim-part"){var collider=owned.Where(p=>p).SelectMany(p=>p.GetComponentsInChildren<Collider>()).First(c=>c&&c.enabled&&!c.isTrigger&&c.bounds.size.magnitude>3);var aim=collider.bounds.center;camera.transform.SetPositionAndRotation(aim+target.transform.right*60,Quaternion.LookRotation(-target.transform.right));SeedFreeCamera();Atomic(Path.Combine(root,"aim-part.json"),new{part=collider.name,position=camera.transform.position.ToString(),aim=aim.ToString()});return;}
    if(IsPrivateProfile&&command.Action=="menu-layout"){SaveMenuLayout();return;}
    if(IsPrivateProfile&&command.Action=="menu-click"){EnsureMenuButton();if(!menuButton||!menuButton.IsInteractable())throw new Exception("Crash Lab main-menu button is unavailable");menuButton.onClick.Invoke();return;}
    if(IsPrivateProfile&&command.Action=="content-list"){RefreshModChoices();Atomic(Path.Combine(root,"content-mods.json"),availableMods.Select(m=>new{m.Id,m.Name,m.Version,m.Guids,dependencies=m.Needs.Select(n=>n.Id).ToArray()}));return;}
@@ -137,7 +134,7 @@ namespace NuclearCrashLab
    if(command.Action!="quit")RequireActiveLab();
    if(batchActive&&(command.Action=="run"||command.Action=="prepare"||command.Action=="batch"))throw new Exception("A batch is running. Cancel it before starting another trial.");
    if(command.Scenario!=null&&(command.Action=="prepare"||command.Action=="run")){Validate(command.Scenario);scenario=command.Scenario;}
-   if(command.Action=="camera"&&command.Scenario!=null){Validate(command.Scenario);var visual=command.Scenario;scenario.CameraMode=visual.CameraMode;scenario.CameraX=visual.CameraX;scenario.CameraY=visual.CameraY;scenario.CameraZ=visual.CameraZ;scenario.ShowPrediction=visual.ShowPrediction;scenario.DiagnosticMode=visual.DiagnosticMode;}
+   if(command.Action=="camera"&&command.Scenario!=null){Validate(command.Scenario);var visual=command.Scenario;scenario.CameraMode=visual.CameraMode;scenario.CameraX=visual.CameraX;scenario.CameraY=visual.CameraY;scenario.CameraZ=visual.CameraZ;scenario.CameraSpeed=visual.CameraSpeed;scenario.CameraSensitivity=visual.CameraSensitivity;scenario.ShowPrediction=visual.ShowPrediction;scenario.DiagnosticMode=visual.DiagnosticMode;if(!string.IsNullOrEmpty(visual.ShellKey))draft.ShellKey=visual.ShellKey;if(!string.IsNullOrEmpty(visual.MissileKey))draft.MissileKey=visual.MissileKey;}
    if(command.Action=="record"&&command.Scenario!=null&&!state.Recording){Validate(command.Scenario);scenario.RecordWidth=command.Scenario.RecordWidth;scenario.RecordHeight=command.Scenario.RecordHeight;scenario.RecordFps=command.Scenario.RecordFps;}
    switch(command.Action)
    {
@@ -148,7 +145,9 @@ namespace NuclearCrashLab
     case "fire-missile":FireTrialMissile();break;
     case "pause":if(state.Phase!="Running")throw new Exception("Pause requires a running trial");Time.timeScale=0;state.Paused=true;break;
     case "resume":if(state.Phase!="Running"||!state.Paused)throw new Exception("Resume requires a paused running trial");Time.timeScale=state.SlowMotion?Mathf.Min(scenario.TimeScale,scenario.SlowScale):scenario.TimeScale;state.Paused=false;break;
-    case "camera":freePosition=camera.transform.position;freeYaw=camera.transform.eulerAngles.y;freePitch=camera.transform.eulerAngles.x;break;
+    case "camera":lastCameraMode=null;break;
+    case "fire-camera-missile":FireTrialMissile(true);break;
+    case "fire-camera-shell":FireCameraShell();break;
     case "record":StartRecording();break;
     case "stop-record":StopRecording();break;
     case "screenshot":pendingCapture=Path.Combine(TakePath(),"view-"+DateTime.Now.ToString("HHmmssfff")+".png");break;
@@ -164,12 +163,13 @@ namespace NuclearCrashLab
    if(s.RecordWidth<640||s.RecordWidth>3840||s.RecordHeight<360||s.RecordHeight>2160||s.RecordWidth%2!=0||s.RecordHeight%2!=0||s.RecordFps<10||s.RecordFps>60)throw new Exception("Invalid recording dimensions/fps");
    if(s.SlowScale<.05f||s.SlowScale>1||s.SlowLead<0||s.SlowLead>5||s.SlowHold<0||s.SlowHold>5||s.LiveryIndex< -1)throw new Exception("Invalid slow motion or paint setting");
    if(s.MissileEnabled&&(string.IsNullOrWhiteSpace(s.MissileKey)||s.MissileDistance<100||s.MissileDistance>10000||s.MissileDelay<0||s.MissileDelay>=s.Duration||s.MissileBearing<0||s.MissileBearing>360||s.MissileElevation< -80||s.MissileElevation>80||s.MissileSpeedKmh<0||s.MissileSpeedKmh>2500))throw new Exception("Invalid missile trial settings");
-   if(!new[]{"Flat","Wall","Ramp","Obstacles","NativeRunway","NativeTerrain","NativeWater"}.Contains(s.Environment)||!new[]{"Auto","Follow","Fixed","Orbit","Free"}.Contains(s.CameraMode)||!new[]{"None","Health","Colliders","Joints"}.Contains(s.DiagnosticMode))throw new Exception("Unsupported arena, camera or diagnostic mode");
+   if(!new[]{"Flat","Wall","Ramp","Obstacles","NativeRunway","NativeTerrain","NativeWater"}.Contains(s.Environment)||!new[]{"Auto","Follow","Fixed","Orbit","Free","Cockpit"}.Contains(s.CameraMode)||!new[]{"None","Health","Colliders","Joints"}.Contains(s.DiagnosticMode))throw new Exception("Unsupported arena, camera or diagnostic mode");
+   if(s.CameraSpeed<1||s.CameraSpeed>1000||s.CameraSensitivity<=0||s.CameraSensitivity>2)throw new Exception("Camera speed must be 1..1000 m/s and sensitivity greater than 0 and at most 2 degrees/pixel");
   }
   IEnumerator Prepare(bool run)
   {
    if(scenario.MissileEnabled)MissileDefinitionFor(scenario);
-   RequireActiveLab();FinishPerformance();WritePerformance();busy=true;state.Phase="Preparing";state.Message="Creating a fresh native vehicle";StopRecording();ResetMissileTrial();ProtectCamera();DetachNativeCamera();Time.timeScale=1;
+   RequireActiveLab();FinishPerformance();WritePerformance();busy=true;state.Phase="Preparing";state.Message="Creating a fresh native vehicle";StopRecording();ResetCameraRig();ResetCameraWeapons();ResetMissileTrial();ProtectCamera();DetachNativeCamera();Time.timeScale=1;
    if(target||owned.Count>0)
    {
     var previous=owned.Where(p=>p).Select(p=>p.gameObject).Distinct().ToArray();if(target)Object.Destroy(target.gameObject);foreach(var go in previous)if(go)Object.Destroy(go);target=null;owned.Clear();

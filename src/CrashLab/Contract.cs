@@ -7,6 +7,8 @@ namespace NuclearCrashLab
   public float X=0,Z=-180,Altitude=100,Pitch=30,Yaw=0,Roll=0,SpeedKmh=220,Descent=35,Fuel=.3f,Throttle=0,TimeScale=1,ArenaSize=1200;
   public bool GearDown=false,EngineOn=false,Equip=false,Record=false;
   public float CameraX=125,CameraY=65,CameraZ=140;
+  public float CameraSpeed=35,CameraSensitivity=.12f;
+  public string ShellKey="";
   public bool ShowPrediction=true,AimAtTarget=false,AutoSlow=true;
   public float TargetX=0,TargetZ=0,SlowLead=.7f,SlowScale=.2f,SlowHold=.5f;
   public int LiveryIndex=-1;
@@ -19,7 +21,7 @@ namespace NuclearCrashLab
   public int RecordWidth=2560,RecordHeight=1440,RecordFps=30;public float Duration=12;
   public Scenario Copy(){var copy=(Scenario)MemberwiseClone();if(Weapons!=null)copy.Weapons=(string[])Weapons.Clone();return copy;}
  }
- public class Command {public string Id,Action;public int Index;public Scenario Scenario;public Scenario[] Trials;public string ContentMode;public string[] ModIds;}
+ public class Command {public string Id,Action;public int Index;public Scenario Scenario;public Scenario[] Trials;public string ContentMode;public string[] ModIds;public float X,Y,Z;}
  public class EquipmentOption {public string Key,Name;public override string ToString()=>Name;}
  public class StationOptions {public string Name;public EquipmentOption[] Options;}
  public class VehicleOptions {public string Key;public EquipmentOption[] Liveries;public StationOptions[] Stations;}
@@ -39,5 +41,6 @@ namespace NuclearCrashLab
   public float FirstFailureTime=-1,FirstContactTime=-1,ImpactEta=-1,PredictedX,PredictedY,PredictedZ,CameraDistance;
   public bool SlowMotion,WaterEntry,PredictionAvailable;
   public int BatchIndex,BatchCount,DamageEvents,DiagnosticPrimitives;
+  public int CameraShells;
  }
 }

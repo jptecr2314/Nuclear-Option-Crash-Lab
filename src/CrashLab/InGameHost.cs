@@ -27,6 +27,7 @@ namespace NuclearCrashLab {
   bool IsPrivateProfile=>Application.productName=="NO_CrashLab01"||Application.productName=="NO_ProfileLab"||Application.productName=="NO_PerfLab01";
   void InitializeHost(){
    Instance=this;
+   InitializeCameraControls();
    ReadContentSession();
    outputSetting=Config.Bind("Files","Output directory","","Optional output folder. Empty uses the game's persistent data folder. No game copy is required.");
    encoderSetting=Config.Bind("Video","FFmpeg executable","","Optional trusted local ffmpeg executable. PNG screenshots and tests work without it. No encoder is downloaded or bundled.");
@@ -71,7 +72,7 @@ namespace NuclearCrashLab {
    if(!labActive&&GameManager.gameState!=GameState.Menu){panelVisible=false;return;}
    if(panelKey.Value!=KeyCode.None&&panelKey.Value!=KeyCode.F8&&Input.GetKeyDown(panelKey.Value))panelVisible=!panelVisible;
    if(labActive&&ready&&GameManager.gameState!=GameState.SinglePlayer)ShutdownLab();
-   if(panelVisible){Cursor.visible=true;Cursor.lockState=CursorLockMode.None;}
+   if(panelVisible&&!cameraLooking){Cursor.visible=true;Cursor.lockState=CursorLockMode.None;}
   }
   void CreateLabCamera(){
    cameraController=Object.FindObjectOfType<CameraStateManager>();
@@ -95,7 +96,7 @@ namespace NuclearCrashLab {
   void ShutdownLab(){
    if(!labActive||closing)return;closing=true;
    try{
-    FinishPerformance();WritePerformance();StopRecording();state.Phase="Closing";DetachNativeCamera();ResetMissileTrial();
+    FinishPerformance();WritePerformance();StopRecording();state.Phase="Closing";ResetCameraRig();RemoveCameraTestInput();ResetCameraWeapons();DetachNativeCamera();ResetMissileTrial();
     telemetry?.Dispose();telemetry=null;contacts?.Dispose();contacts=null;eventLog?.Dispose();eventLog=null;
     if(target)Object.Destroy(target.gameObject);foreach(var part in owned)if(part)Object.Destroy(part.gameObject);owned.Clear();target=null;
     foreach(var item in hiddenBehaviours)if(item.Key)item.Key.enabled=item.Value;hiddenBehaviours.Clear();
@@ -104,7 +105,7 @@ namespace NuclearCrashLab {
     foreach(var item in hiddenListeners)if(item.Key)item.Key.enabled=item.Value;hiddenListeners.Clear();
     captureSession?.Dispose();captureSession=null;if(camera)Object.Destroy(camera.gameObject);camera=null;
     if(arena)Object.Destroy(arena);foreach(var item in stageObjects)if(item)Object.Destroy(item);stageObjects.Clear();arena=null;
-    foreach(var id in new[]{"controls","missiles","missile-impact","missile-collision-scope","missile-collision-hit","missile-tracking","local-ui","hud-reports","target-camera"})new Harmony("jp.nuclearoption.crashlab."+id).UnpatchSelf();
+    foreach(var id in new[]{"controls","missiles","missile-impact","missile-collision-scope","missile-collision-hit","missile-tracking","local-ui","hud-reports","target-camera","camera-origin"})new Harmony("jp.nuclearoption.crashlab."+id).UnpatchSelf();
     if(savedParser!=null)foreach(var pair in parserSettings)pair.Key.SetValue(savedParser,pair.Value);savedParser=null;parserSettings.Clear();
    }finally{Time.timeScale=savedScale;Application.targetFrameRate=savedLimit;Application.runInBackground=savedBackground;Cursor.visible=savedCursor;Cursor.lockState=savedCursorLock;ready=false;busy=false;batchActive=false;batchCancel=false;labActive=false;closing=false;}
   }
