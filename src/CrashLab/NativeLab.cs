@@ -16,7 +16,7 @@ using Player=NuclearOption.Networking.Player;
 
 namespace NuclearCrashLab
 {
- [BepInPlugin("jp.nuclearoption.crashlab", "Nuclear Option Crash Lab", "0.5.0")]
+ [BepInPlugin("jp.nuclearoption.crashlab", "Nuclear Option Crash Lab", "0.5.1")]
  public sealed partial class NativeLab:BaseUnityPlugin
  {
   internal static NativeLab Instance;
@@ -120,6 +120,7 @@ namespace NuclearCrashLab
    if(IsPrivateProfile&&command.Action=="panel-tab"){if(command.Index<0||command.Index>4)throw new Exception("Unknown panel tab");panelTab=command.Index;panelVisible=true;return;}
    if(IsPrivateProfile&&command.Action=="panel-frame"){StartCoroutine(SavePanelFrame());return;}
    if(IsPrivateProfile&&command.Action=="camera-info"){SaveCameraInfo();return;}
+   if(IsPrivateProfile&&command.Action=="camera-config-reload"){Config.Reload();return;}
    if(IsPrivateProfile&&command.Action=="camera-input"){TestCameraInput(command);return;}
    if(IsPrivateProfile&&command.Action=="camera-input-remove"){RemoveCameraTestInput();return;}
    if(IsPrivateProfile&&command.Action=="camera-shift"){var origin=Object.FindObjectOfType<FloatingOrigin>();AccessTools.Method(typeof(FloatingOrigin),"OriginShift").Invoke(origin,new object[]{new Vector3(command.X,command.Y,command.Z)});return;}
@@ -191,7 +192,7 @@ namespace NuclearCrashLab
    DisableNativeHUDUpdates();
    Time.timeScale=0;Place(rotation,arena.transform.position+new Vector3(scenario.X,scenario.Altitude,scenario.Z),velocity);
    foreach(var p in owned){var witness=p.gameObject.AddComponent<ContactWitness>();witness.Lab=this;witness.Part=p;}StartObservation();
-   Atomic(Path.Combine(takeDir,"scenario.json"),scenario);Atomic(Path.Combine(takeDir,"initial-state.json"),new{scenario.VehicleKey,position=target.transform.position.ToString(),rotation=target.transform.eulerAngles.ToString(),velocity=velocity.ToString(),parts=owned.Count,bodies=owned.Count(p=>p.rb),mass=owned.Where(p=>p.rb).Sum(p=>p.rb.mass),nativePhysics=true});
+   Atomic(Path.Combine(takeDir,"scenario.json"),scenario);Atomic(Path.Combine(takeDir,"camera-settings.json"),new{manualFollowOrbit=manualFollowOrbit.Value,scope="Camera controls at trial preparation. Manual offsets do not modify the scenario preset or vehicle physics."});Atomic(Path.Combine(takeDir,"initial-state.json"),new{scenario.VehicleKey,position=target.transform.position.ToString(),rotation=target.transform.eulerAngles.ToString(),velocity=velocity.ToString(),parts=owned.Count,bodies=owned.Count(p=>p.rb),mass=owned.Where(p=>p.rb).Sum(p=>p.rb.mass),nativePhysics=true});
    telemetry=new StreamWriter(Path.Combine(takeDir,"telemetry.csv"));telemetry.WriteLine("time_s,speed_mps,height_m,min_hp,parts,damaged,detached,contacts,max_impulse_ns");contacts=new StreamWriter(Path.Combine(takeDir,"contacts.csv"));contacts.WriteLine("time_s,part,other,relative_speed_mps,impulse_ns,x,y,z");
    state.Vehicle=scenario.VehicleKey;state.Phase="Armed";state.Message="Vehicle ready at the requested pose. Release to run native physics.";state.Paused=true;state.Elapsed=0;busy=false;Sample();SaveState();Logger.LogInfo("CRASH_LAB_ARMED "+scenario.VehicleKey+" parts="+owned.Count);
    if(run)Release();

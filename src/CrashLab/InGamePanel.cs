@@ -45,7 +45,7 @@ namespace NuclearCrashLab {
    if(labActive&&!panelVisible&&GUI.Button(new Rect(16,18,210,32),"Show Crash Lab controls"))panelVisible=true;
    if(!panelVisible)return;
    panelRect.width=Math.Min(438,Screen.width-24);panelRect.height=Math.Max(260,Math.Min(690,Screen.height-72));panelRect.x=Mathf.Clamp(panelRect.x,0,Math.Max(0,Screen.width-panelRect.width));panelRect.y=Mathf.Clamp(panelRect.y,0,Math.Max(0,Screen.height-panelRect.height));
-   panelRect=GUI.Window(284030,panelRect,DrawPanelWindow,"NUCLEAR CRASH LAB  0.5.0");
+   panelRect=GUI.Window(284030,panelRect,DrawPanelWindow,"NUCLEAR CRASH LAB  0.5.1");
   }
   void DrawPanelWindow(int id){
    if(clearTextFocusRequested){GUI.FocusControl(null);GUIUtility.keyboardControl=0;clearTextFocusRequested=false;textEntryFocused=false;}
@@ -86,9 +86,10 @@ namespace NuclearCrashLab {
      draft.CameraMode=Cycle("Camera",draft.CameraMode,cameraOptions);draft.DiagnosticMode=Cycle("Overlay",draft.DiagnosticMode,diagnosticsOptions);
      FloatInput("CameraX","Camera offset X (m)");FloatInput("CameraY","Camera offset Y (m)");FloatInput("CameraZ","Camera offset Z (m)");draft.ShowPrediction=GUILayout.Toggle(draft.ShowPrediction,"Show approximate ballistic prediction");
      if(GUILayout.Button("Apply camera / overlay"))SubmitUI("camera");
-     FloatInput("CameraSpeed","Free camera speed (m/s)");FloatInput("CameraSensitivity","Mouse sensitivity (degrees/pixel)");
+     FloatInput("CameraSpeed","Manual camera speed (m/s)");FloatInput("CameraSensitivity","Mouse sensitivity (degrees/pixel)");
      scenario.CameraSpeed=Mathf.Clamp(draft.CameraSpeed,1,1000);scenario.CameraSensitivity=Mathf.Clamp(draft.CameraSensitivity,.001f,2);
      GUILayout.Label("Free view: WASD / QE moves, Shift boosts, hold RMB to look. "+cockpitKey.Value+" toggles cockpit/free view.");
+     GUILayout.Label(manualFollowOrbit.Value?"Follow / Orbit manual controls ON: WASD / QE, Shift, RMB orbit, wheel zoom. New trials restore the preset.":"Follow / Orbit use preset movement. Optional manual controls are available in the Camera config / Configuration Manager.");
      if(panelMissiles.Length>0){int selected=CycleItem("Camera-fired missile ("+cameraMissileKey.Value+")",Array.FindIndex(panelMissiles,e=>e.Key==draft.MissileKey),panelMissiles.Select(e=>e.Name).ToArray());draft.MissileKey=panelMissiles[selected].Key;}
      GUI.enabled=state.Phase=="Running"&&!state.Paused&&state.MissilesLaunched==0;if(GUILayout.Button("Launch missile from camera ("+cameraMissileKey.Value+")"))UIAction(()=>FireTrialMissile(true));GUI.enabled=true;
      if(shells.Length>0){int selected=CycleItem("Native ballistic gun / ammunition",Array.FindIndex(shells,e=>e.Key==draft.ShellKey),shells.Select(e=>e.Name).ToArray());draft.ShellKey=shells[selected].Key;}

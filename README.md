@@ -1,6 +1,6 @@
-# Nuclear Crash Lab 0.5.0
+# Nuclear Crash Lab 0.5.1
 
-[Download v0.5.0](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases/download/v0.5.0/NuclearCrashLab-NOMM.zip) | [Repository and source](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab)
+[Published releases](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases) | [Repository and source](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab)
 
 An offline damage-testing laboratory inside Nuclear Option. No external launcher,
 separate game copy or PowerShell is required to use the mod.
@@ -57,6 +57,24 @@ restarts the normal game; the all-mods session returns to the menu directly.
   Hold RMB to look. Speed and mouse sensitivity are adjustable in the Camera tab.
   Free-camera position is stored in the game's global coordinates, so floating
   origin shifts do not snap it back to an old local position. Movement works while paused.
+- **Follow / Orbit**: manual controls are disabled by default. To opt in, set
+  **Camera > Manual Follow and Orbit controls** to `true` in Configuration Manager,
+  or edit `BepInEx/config/jp.nuclearoption.crashlab.cfg` while the game is closed:
+
+  ```ini
+  [Camera]
+  Manual Follow and Orbit controls = true
+  ```
+
+  With this enabled, W/S moves closer/farther, A/D and Q/E adjust the position
+  around the target, Shift boosts movement, RMB orbits and the mouse wheel zooms.
+  Both views keep tracking the target; Orbit's automatic rotation stops.
+  These are the laboratory's Free-view controls, not bindings imported from the
+  game's control settings. Camera-tab speed and sensitivity also apply here.
+  Manual offsets are temporary: applying a camera preset, preparing/repeating a
+  trial or disabling the setting restores the preset. The saved scenario is not
+  overwritten. The initial setting is recorded in each take's `camera-settings.json`.
+  Leave this option disabled to retain the preset Follow and automatic Orbit views.
 - **C** toggles cockpit/free view. Cockpit uses the vehicle's native seat viewpoint
   and follows its structure; it is a diagnostic view without the full flight HUD/MFD system.
   Vehicles without a cockpit viewpoint fall back to Free.
@@ -120,6 +138,6 @@ Source is supplied for review; no new project-wide open-source license is implie
 Tested on Windows with representative native aircraft and a selected aircraft
 mod. This does not certify every aircraft, operating system or weak-PC workload.
 
-## Validation of 0.5.0
+## Validation of 0.5.1
 
-13 native checks passed on this DLL: input events, origin shifts, cockpit view, camera-fired ballistic and missile damage, and cleanup. `validation.json` records the exact binary. Earlier profile/aircraft tests belong to their respective versions; these representative Windows tests are not universal mod or hardware certification. The NOMM community catalogue is a separate publication step.
+23 native checks passed on this DLL. Focused native game validation of opt-in Follow/Orbit controls, default preset preservation, BepInEx cfg reload, paused movement, panel input guard, native origin shift, moving-target follow, repeat/reset, Free adjacency and clean exit. Synthetic Input System devices only; no Windows input automation. Prior weapon/cockpit regression belongs to version 0.5.0. `validation.json` records the exact binary. Earlier profile/aircraft tests belong to their respective versions; these representative Windows tests are not universal mod or hardware certification. The NOMM community catalogue is a separate publication step.
