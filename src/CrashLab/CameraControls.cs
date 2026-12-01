@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using BepInEx.Configuration;
 using HarmonyLib;
 using UnityEngine;
@@ -11,6 +12,8 @@ namespace NuclearCrashLab {
  public sealed partial class NativeLab {
   GlobalPosition freeGlobal;bool freeGlobalReady,cameraLooking;string lastCameraMode;
   float lookYaw,lookPitch;Aircraft cockpitAircraft;Camera savedCamera;float savedNearClip;
+  int savedCameraMask;
+  readonly Dictionary<Renderer,bool> cockpitVisibility=new Dictionary<Renderer,bool>();
   ConfigEntry<KeyCode> cameraMissileKey,cameraShellKey,cockpitKey;
   ConfigEntry<bool> manualFollowOrbit;
   Vector3 manualCameraOffset;bool manualCameraReady;
@@ -19,7 +22,7 @@ namespace NuclearCrashLab {
   Mouse LabMouse=>IsPrivateProfile&&testMouse!=null?testMouse:Mouse.current;
   void InitializeCameraControls(){
    manualFollowOrbit=Config.Bind("Camera","Manual Follow and Orbit controls",false,"Opt in to WASD/QE, Shift, RMB orbit and mouse-wheel zoom in Follow/Orbit. Orbit stops automatic rotation while enabled. Changes are temporary: preparing/repeating a trial, applying a camera preset or disabling this setting restores the preset. Available in Configuration Manager; no dependency on it.");
-   cameraMissileKey=Config.Bind("Controls","Camera missile key",KeyCode.K,"Launch the selected missile from the laboratory camera. One missile per trial; disabled while entering text.");
+   cameraMissileKey=Config.Bind("Controls","Camera missile key",KeyCode.K,"Launch the selected missile from the laboratory camera. One active missile at a time; disabled while entering text.");
    cameraShellKey=Config.Bind("Controls","Camera shell key",KeyCode.J,"Fire one native shell from the laboratory camera using the selected ammunition.");
    cockpitKey=Config.Bind("Controls","Cockpit view key",KeyCode.C,"Toggle cockpit/free laboratory view. Does not enable aircraft controls.");
   }
@@ -30,8 +33,45 @@ namespace NuclearCrashLab {
   }
   void SeedFreeCamera(){freeGlobal=camera.transform.GlobalPosition();freeGlobalReady=true;lookYaw=camera.transform.eulerAngles.y;lookPitch=Mathf.DeltaAngle(0,camera.transform.eulerAngles.x);}
   void LeaveCockpit(){
-   if(cockpitAircraft){cockpitAircraft.SetCockpitRenderers(false);foreach(var pilot in cockpitAircraft.pilots??new Pilot[0])if(pilot)pilot.TogglePilotVisibility(true);}
-   cockpitAircraft=null;if(savedCamera){savedCamera.nearClipPlane=savedNearClip;savedCamera=null;}
+   foreach(var pair in cockpitVisibility){
+    if(pair.Key)pair.Key.enabled=pair.Value;
+   }
+   cockpitVisibility.Clear();
+   if(cockpitAircraft){
+    foreach(var engine in cockpitAircraft.engines)engine?.SetInteriorSounds(false);
+   }
+   cockpitAircraft=null;
+   if(savedCamera){
+    savedCamera.nearClipPlane=savedNearClip;
+    savedCamera.cullingMask=savedCameraMask;
+    savedCamera=null;
+   }
+  }
+  void EnterCockpit(Aircraft aircraft){
+   cockpitAircraft=aircraft;
+   savedCamera=camera;
+   savedNearClip=camera.nearClipPlane;
+   savedCameraMask=camera.cullingMask;
+   camera.nearClipPlane=.03f;
+   var interior=(Get(aircraft,"cockpitRenderers") as Renderer[]??Array.Empty<Renderer>()).Where(r=>r&&r.gameObject.activeInHierarchy).Distinct().ToArray();
+   var cockpitMask=0;
+   foreach(var renderer in interior){
+    cockpitMask|=1<<renderer.gameObject.layer;
+    SetCockpitVisibility(renderer,true);
+   }
+   camera.cullingMask|=cockpitMask;
+   if(interior.Length>0){
+    foreach(var renderer in Get(aircraft,"exteriorRenderers") as Renderer[]??Array.Empty<Renderer>())
+     if(renderer&&!cockpitVisibility.ContainsKey(renderer))SetCockpitVisibility(renderer,false);
+   }
+   foreach(var pilot in aircraft.pilots??Array.Empty<Pilot>())
+    if(pilot)foreach(var renderer in pilot.GetComponentsInChildren<Renderer>(true))
+     if(!cockpitVisibility.ContainsKey(renderer))SetCockpitVisibility(renderer,false);
+   foreach(var engine in aircraft.engines)engine?.SetInteriorSounds(true);
+  }
+  void SetCockpitVisibility(Renderer renderer,bool visible){
+   cockpitVisibility[renderer]=renderer.enabled;
+   renderer.enabled=visible;
   }
   void ResetCameraRig(){LeaveCockpit();lastCameraMode=null;freeGlobalReady=false;manualCameraReady=false;cameraLooking=false;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
   void SetLabCameraMode(string mode){scenario.CameraMode=mode;draft.CameraMode=mode;lastCameraMode=null;}
@@ -50,8 +90,8 @@ namespace NuclearCrashLab {
     if(scenario.CameraMode=="Free")SeedFreeCamera();
     if(scenario.CameraMode=="Cockpit"){
      var aircraft=target as Aircraft;
-     if(!aircraft||!aircraft.cockpitViewPoint){SetLabCameraMode("Free");uiMessage="No native cockpit viewpoint is available for this vehicle.";SeedFreeCamera();}
-     else{cockpitAircraft=aircraft;aircraft.SetCockpitRenderers(true);foreach(var pilot in aircraft.pilots??new Pilot[0])if(pilot)pilot.TogglePilotVisibility(false);savedCamera=camera;savedNearClip=camera.nearClipPlane;camera.nearClipPlane=.03f;}
+     if(!aircraft||!aircraft.cockpitViewPoint||!aircraft.cockpit||aircraft.cockpit.IsDetached()){SetLabCameraMode("Free");uiMessage="No intact cockpit viewpoint is available for this vehicle.";SeedFreeCamera();}
+     else EnterCockpit(aircraft);
     }
     lastCameraMode=scenario.CameraMode;
    }
@@ -72,7 +112,7 @@ namespace NuclearCrashLab {
     }
     camera.transform.SetPositionAndRotation(freeGlobal.ToLocalPosition(),rotation);
    }else if(scenario.CameraMode=="Cockpit"){
-    if(!cockpitAircraft||!cockpitAircraft.cockpitViewPoint){SetLabCameraMode("Free");return;}
+    if(!cockpitAircraft||!cockpitAircraft.cockpitViewPoint||!cockpitAircraft.cockpit||cockpitAircraft.cockpit.IsDetached()){LeaveCockpit();SetLabCameraMode("Free");return;}
     CameraLookInput();var point=cockpitAircraft.cockpitViewPoint;camera.transform.SetPositionAndRotation(point.position,point.rotation*Quaternion.Euler(lookPitch,lookYaw,0));
    }else if(manualFollowOrbit.Value&&(scenario.CameraMode=="Follow"||scenario.CameraMode=="Orbit")){
     UpdateManualFollowOrbit(focus,typing);
@@ -105,7 +145,7 @@ namespace NuclearCrashLab {
   }
   void SaveCameraInfo(){
    var position=camera.transform.GlobalPosition();var local=camera.transform.position;var forward=camera.transform.forward;
-   Atomic(Path.Combine(root,"camera-info.json"),new{mode=scenario.CameraMode,global=new[]{position.x,position.y,position.z},local=new[]{local.x,local.y,local.z},forward=new[]{forward.x,forward.y,forward.z},euler=camera.transform.eulerAngles.ToString(),freeGlobalReady,cameraLooking,manualFollowOrbit=manualFollowOrbit.Value,manualCameraReady,presetOffset=new[]{scenario.CameraX,scenario.CameraY,scenario.CameraZ},presetCurrentOffset=new[]{PresetCameraOffset().x,PresetCameraOffset().y,PresetCameraOffset().z},manualOffset=new[]{manualCameraOffset.x,manualCameraOffset.y,manualCameraOffset.z},unscaledTime=Time.unscaledTime,origin=Datum.originPosition.ToString(),cockpitViewPoint=cockpitAircraft&&cockpitAircraft.cockpitViewPoint?cockpitAircraft.cockpitViewPoint.position.ToString():null,targetPosition=target?new[]{target.transform.position.x,target.transform.position.y,target.transform.position.z}:null,shells=state.CameraShells,activeBullets=CameraBulletCount(),missiles=state.MissilesLaunched});
+   Atomic(Path.Combine(root,"camera-info.json"),new{mode=scenario.CameraMode,global=new[]{position.x,position.y,position.z},local=new[]{local.x,local.y,local.z},forward=new[]{forward.x,forward.y,forward.z},euler=camera.transform.eulerAngles.ToString(),freeGlobalReady,cameraLooking,manualFollowOrbit=manualFollowOrbit.Value,manualCameraReady,presetOffset=new[]{scenario.CameraX,scenario.CameraY,scenario.CameraZ},presetCurrentOffset=new[]{PresetCameraOffset().x,PresetCameraOffset().y,PresetCameraOffset().z},manualOffset=new[]{manualCameraOffset.x,manualCameraOffset.y,manualCameraOffset.z},unscaledTime=Time.unscaledTime,origin=Datum.originPosition.ToString(),cockpitViewPoint=cockpitAircraft&&cockpitAircraft.cockpitViewPoint?cockpitAircraft.cockpitViewPoint.position.ToString():null,targetGlobal=target?new[]{target.GlobalPosition().x,target.GlobalPosition().y,target.GlobalPosition().z}:null,targetHeading=target?V(target.transform.forward):null,targetPosition=target?new[]{target.transform.position.x,target.transform.position.y,target.transform.position.z}:null,shells=state.CameraShells,activeBullets=CameraBulletCount(),missiles=state.MissilesLaunched});
   }
   void TestCameraInput(Command command){
    if(testKeyboard==null)testKeyboard=InputSystem.AddDevice<Keyboard>("CrashLab QA keyboard");

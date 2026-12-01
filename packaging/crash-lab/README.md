@@ -1,4 +1,4 @@
-# Nuclear Crash Lab 0.5.1
+# Nuclear Crash Lab 0.6.0
 
 [Published releases](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases) | [Repository and source](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab)
 
@@ -51,6 +51,23 @@ Pause/Resume control an active trial. **End laboratory and return to menu**
 restores the normal interface and session settings. An isolated mod profile also
 restarts the normal game; the all-mods session returns to the menu directly.
 
+In **Scenario**, enable **Fly toward a waypoint** and click the arena map or
+enter X/Z offsets and altitude. The native fixed-wing autopilot steers the test
+aircraft on the next run. For a powered turn, set an initial speed, turn the
+engines on and set throttle. The panel shows distance, signed normal G load and
+the peak absolute load. The same values are saved in `telemetry.csv`.
+
+In **Files**, enter a name and choose **Save named preset** or **Load named preset**.
+The panel shows the presets folder and the path of the file saved or loaded.
+Presets go to `Presets/<name>.json` inside the results folder. Load **Default**
+to read an existing `preset.json` when there is no named Default file yet.
+
+In **Missile**, **Launch from ground** fixes the launch position at the prepared
+bearing and distance, on the terrain or test arena floor. The position needs
+solid ground. The automatic delay schedules the first shot. Use **Fire missile
+now** after the previous missile is gone, or **Retire active missile** to retry
+after a miss. Missile reports identify each shot.
+
 ## Camera and camera-fired weapons
 
 - **Free**: WASD moves, Q/E lowers/raises the camera; Shift boosts speed.
@@ -79,7 +96,8 @@ restarts the normal game; the all-mods session returns to the menu directly.
   and follows its structure; it is a diagnostic view without the full flight HUD/MFD system.
   Vehicles without a cockpit viewpoint fall back to Free.
 - **K** launches the selected missile from the camera in its current direction.
-  Native seeker, guidance, fuze and damage remain active; one missile per trial.
+  Native seeker, guidance, fuze and damage remain active. One missile can be in
+  flight at a time, and you can fire again in the same trial when it is gone.
 - **J** fires one round from the selected native ballistic gun/ammunition.
   BulletSim supplies trajectory, penetration and damage; guided gun projectiles
   are excluded from this ballistic list. At most 64 camera-fired shells can be active.
@@ -138,6 +156,6 @@ Source is supplied for review; no new project-wide open-source license is implie
 Tested on Windows with representative native aircraft and a selected aircraft
 mod. This does not certify every aircraft, operating system or weak-PC workload.
 
-## Validation of 0.5.1
+## Validation of 0.6.0
 
-23 native checks passed on this DLL. Focused native game validation of opt-in Follow/Orbit controls, default preset preservation, BepInEx cfg reload, paused movement, panel input guard, native origin shift, moving-target follow, repeat/reset, Free adjacency and clean exit. Synthetic Input System devices only; no Windows input automation. Prior weapon/cockpit regression belongs to version 0.5.0. `validation.json` records the exact binary. Earlier profile/aircraft tests belong to their respective versions; these representative Windows tests are not universal mod or hardware certification. The NOMM community catalogue is a separate publication step.
+17 native checks passed on this DLL. Native offline game validation of Esc and panel pause state, presets, fixed-wing waypoint/G, Alkyon and Courier cockpit, sequential ground launches and native damage. Menu and panel handlers exercised through the private fixture. No hardware audio capture. `validation.json` records the exact binary. Earlier profile/aircraft tests belong to their respective versions; these representative Windows tests are not universal mod or hardware certification. The NOMM community catalogue is a separate publication step.

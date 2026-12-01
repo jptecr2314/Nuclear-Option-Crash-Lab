@@ -83,6 +83,7 @@ namespace NuclearCrashLab
   void FixedUpdate()
   {
    if(!ready||state.Phase!="Running")return;
+   SampleAircraftLoad();
    if(performanceActive)performanceSteps++;
    Observe(()=>{foreach(var watch in watches)if(!watch.Part&&!watch.Gone){watch.Gone=true;Event(watch.Part,"destroyed","native part object destroyed");}
     if(scenario.Environment=="NativeWater"&&!state.WaterEntry&&owned.Any(p=>p&&p.transform.position.y<=Datum.LocalSeaY)){state.WaterEntry=true;if(state.FirstContactTime<0)state.FirstContactTime=Time.time-began;Event(owned.FirstOrDefault(p=>p),"water-entry","Observed crossing of native sea datum; not a collider contact");}

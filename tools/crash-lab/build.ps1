@@ -15,7 +15,7 @@ $taskArgs+=$taskRefs|ForEach-Object {'/reference:'+$_}
 $taskArgs+=@((Join-Path $taskRoot 'src/CrashLab/Contract.cs'),(Join-Path $taskRoot 'src/CrashLab/NativeLab.cs'),(Join-Path $taskRoot 'src/CrashLab/NativeFeatures.cs'),(Join-Path $taskRoot 'src/CrashLab/NativeMissiles.cs'))
 $taskArgs+=(Join-Path $taskRoot 'src/CrashLab/NativeTracking.cs')
 $taskArgs+=(Join-Path $taskRoot 'src/CrashLab/PerformanceTelemetry.cs'),(Join-Path $taskRoot 'src/CrashLab/NativePerformance.cs')
-$taskArgs+=@('InGameHost.cs','InGamePanel.cs','MainMenuButton.cs','ModProfiles.cs','CameraControls.cs','CameraWeapons.cs','CapturePipeline.cs','VideoEncoder.cs','AssemblyInfo.cs')|ForEach-Object {Join-Path $taskRoot ('src/CrashLab/'+$_)}
+$taskArgs+=@('InGameHost.cs','TrialSetup.cs','InGamePanel.cs','MainMenuButton.cs','ModProfiles.cs','CameraControls.cs','CameraWeapons.cs','CapturePipeline.cs','VideoEncoder.cs','AssemblyInfo.cs')|ForEach-Object {Join-Path $taskRoot ('src/CrashLab/'+$_)}
 $taskArgs+=('/resource:'+(Join-Path $taskRoot 'packaging/crash-lab/Mission.json')+',NuclearCrashLab.Mission.json')
 if(!$CompilerPath){$CompilerPath=Join-Path $taskRoot '.deps/compiler/tasks/net472/csc.exe'}
 & $CompilerPath @taskArgs

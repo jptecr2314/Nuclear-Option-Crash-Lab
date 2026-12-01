@@ -16,7 +16,7 @@ using Player=NuclearOption.Networking.Player;
 
 namespace NuclearCrashLab
 {
- [BepInPlugin("jp.nuclearoption.crashlab", "Nuclear Option Crash Lab", "0.5.1")]
+ [BepInPlugin("jp.nuclearoption.crashlab", "Nuclear Option Crash Lab", "0.6.0")]
  public sealed partial class NativeLab:BaseUnityPlugin
  {
   internal static NativeLab Instance;
@@ -73,6 +73,8 @@ namespace NuclearCrashLab
    new Harmony("jp.nuclearoption.crashlab.hud-reports").CreateClassProcessor(typeof(LabAircraftReport)).Patch();
    new Harmony("jp.nuclearoption.crashlab.target-camera").CreateClassProcessor(typeof(LabTargetCameraDetach)).Patch();
    new Harmony("jp.nuclearoption.crashlab.camera-origin").CreateClassProcessor(typeof(LabCameraOrigin)).Patch();
+   new Harmony("jp.nuclearoption.crashlab.menu-pause").CreateClassProcessor(typeof(LabPauseMenu)).Patch();
+   new Harmony("jp.nuclearoption.crashlab.menu-resume").CreateClassProcessor(typeof(LabResumeMenu)).Patch();
    CreateLabCamera();DisableNativeHUDUpdates();
    var catalog=Encyclopedia.Lookup.Values.OfType<UnitDefinition>().Where(d=>d&&d.unitPrefab&&(d.unitPrefab.GetComponent<Aircraft>()||d.unitPrefab.GetComponent<GroundVehicle>()||d.unitPrefab.GetComponent<Ship>())).GroupBy(d=>d.jsonKey).Select(g=>g.First()).Select(d=>new CatalogEntry{Key=d.jsonKey,Name=string.IsNullOrEmpty(d.unitName)?d.name:d.unitName,Code=(d as AircraftDefinition)?.code,Kind=d.unitPrefab.GetComponent<Aircraft>()?"Aircraft":d.unitPrefab.GetComponent<Ship>()?"Ship":"Ground vehicle"}).OrderBy(d=>d.Kind).ThenBy(d=>d.Key).ToArray();
    foreach(var entry in catalog){if(entry.Key=="jp_superheavy_ground_test")entry.Name="Courier";if(entry.Key=="jp_bg280_bomber")entry.Name="Bastion";}
@@ -99,7 +101,7 @@ namespace NuclearCrashLab
    captureSession?.Refresh();
    if(reference&&reference.transform.position!=lastReference){arena.transform.position=reference.transform.position+anchorOffset;lastReference=reference.transform.position;}
    Vector3 center=arena.transform.position;Vector3 focus=target?target.transform.position:center+new Vector3(0,15,0);
-   UpdateLabCamera();
+   if(!labMenuOpen)UpdateLabCamera();
    if(pendingCapture!=null){string path=pendingCapture;pendingCapture=null;Capture(path,false);}
    if(state.Recording&&Time.timeScale>0)Capture(null,true);
   }
@@ -120,6 +122,20 @@ namespace NuclearCrashLab
    if(IsPrivateProfile&&command.Action=="panel-tab"){if(command.Index<0||command.Index>4)throw new Exception("Unknown panel tab");panelTab=command.Index;panelVisible=true;return;}
    if(IsPrivateProfile&&command.Action=="panel-frame"){StartCoroutine(SavePanelFrame());return;}
    if(IsPrivateProfile&&command.Action=="camera-info"){SaveCameraInfo();return;}
+   if(IsPrivateProfile&&command.Action=="review-pause-menu"){
+    var ui=Object.FindObjectOfType<GameplayUI>();
+    if(command.Index==1)AccessTools.Method(typeof(GameplayUI),"PauseGame").Invoke(ui,null);
+    else AccessTools.Method(Find("LeaderboardMenu"),"Close").Invoke(Get(ui,"leaderboardMenu"),null);
+    return;
+   }
+   if(IsPrivateProfile&&command.Action=="review-audio"){
+    Atomic(Path.Combine(root,"audio.json"),new{AudioListener.pause,Time.timeScale,labMenuOpen,listeners=Object.FindObjectsOfType<AudioListener>().Count(listener=>listener.enabled)});return;
+   }
+   if(IsPrivateProfile&&command.Action=="review-preset"){
+    if(command.Index==1)SavePreset(command.ContentMode,command.Scenario);
+    else {LoadPreset(command.ContentMode);Atomic(Path.Combine(root,"loaded-preset.json"),draft);}
+    return;
+   }
    if(IsPrivateProfile&&command.Action=="camera-config-reload"){Config.Reload();return;}
    if(IsPrivateProfile&&command.Action=="camera-input"){TestCameraInput(command);return;}
    if(IsPrivateProfile&&command.Action=="camera-input-remove"){RemoveCameraTestInput();return;}
@@ -133,6 +149,7 @@ namespace NuclearCrashLab
    if(IsPrivateProfile&&command.Action=="start-content"){BeginContentProfile(command.ContentMode,command.ModIds);return;}
    if(!ready&&command.Action!="quit")throw new Exception("Native session is still loading");
    if(command.Action!="quit")RequireActiveLab();
+   if(labMenuOpen&&command.Action!="quit")throw new InvalidOperationException("Close the pause menu to use trial controls");
    if(batchActive&&(command.Action=="run"||command.Action=="prepare"||command.Action=="batch"))throw new Exception("A batch is running. Cancel it before starting another trial.");
    if(command.Scenario!=null&&(command.Action=="prepare"||command.Action=="run")){Validate(command.Scenario);scenario=command.Scenario;}
    if(command.Action=="camera"&&command.Scenario!=null){Validate(command.Scenario);var visual=command.Scenario;scenario.CameraMode=visual.CameraMode;scenario.CameraX=visual.CameraX;scenario.CameraY=visual.CameraY;scenario.CameraZ=visual.CameraZ;scenario.CameraSpeed=visual.CameraSpeed;scenario.CameraSensitivity=visual.CameraSensitivity;scenario.ShowPrediction=visual.ShowPrediction;scenario.DiagnosticMode=visual.DiagnosticMode;if(!string.IsNullOrEmpty(visual.ShellKey))draft.ShellKey=visual.ShellKey;if(!string.IsNullOrEmpty(visual.MissileKey))draft.MissileKey=visual.MissileKey;}
@@ -144,8 +161,9 @@ namespace NuclearCrashLab
     case "cancel-batch":if(!batchActive)throw new Exception("No batch is running");batchCancel=true;FinishPerformance();StopRecording();Time.timeScale=0;state.Phase="Cancelled";state.Message="Batch cancelled; completed results preserved";WriteSummary();break;
     case "release":Release();break;
     case "fire-missile":FireTrialMissile();break;
+    case "retire-missile":RetireTrialMissile();break;
     case "pause":if(state.Phase!="Running")throw new Exception("Pause requires a running trial");Time.timeScale=0;state.Paused=true;break;
-    case "resume":if(state.Phase!="Running"||!state.Paused)throw new Exception("Resume requires a paused running trial");Time.timeScale=state.SlowMotion?Mathf.Min(scenario.TimeScale,scenario.SlowScale):scenario.TimeScale;state.Paused=false;break;
+    case "resume":if(state.Phase!="Running"||!state.Paused)throw new Exception("Resume requires a paused running trial");Time.timeScale=state.SlowMotion?Mathf.Min(scenario.TimeScale,scenario.SlowScale):scenario.TimeScale;AudioListener.pause=savedAudioPause;state.Paused=false;break;
     case "camera":lastCameraMode=null;break;
     case "fire-camera-missile":FireTrialMissile(true);break;
     case "fire-camera-shell":FireCameraShell();break;
@@ -166,6 +184,7 @@ namespace NuclearCrashLab
    if(s.MissileEnabled&&(string.IsNullOrWhiteSpace(s.MissileKey)||s.MissileDistance<100||s.MissileDistance>10000||s.MissileDelay<0||s.MissileDelay>=s.Duration||s.MissileBearing<0||s.MissileBearing>360||s.MissileElevation< -80||s.MissileElevation>80||s.MissileSpeedKmh<0||s.MissileSpeedKmh>2500))throw new Exception("Invalid missile trial settings");
    if(!new[]{"Flat","Wall","Ramp","Obstacles","NativeRunway","NativeTerrain","NativeWater"}.Contains(s.Environment)||!new[]{"Auto","Follow","Fixed","Orbit","Free","Cockpit"}.Contains(s.CameraMode)||!new[]{"None","Health","Colliders","Joints"}.Contains(s.DiagnosticMode))throw new Exception("Unsupported arena, camera or diagnostic mode");
    if(s.CameraSpeed<1||s.CameraSpeed>1000||s.CameraSensitivity<=0||s.CameraSensitivity>2)throw new Exception("Camera speed must be 1..1000 m/s and sensitivity greater than 0 and at most 2 degrees/pixel");
+   if(s.WaypointEnabled&&(!(Mathf.Abs(s.WaypointX)<=10000)||!(Mathf.Abs(s.WaypointZ)<=10000)||!(s.WaypointAltitude>=100&&s.WaypointAltitude<=10000)))throw new Exception("Waypoint offsets must be within 10 km of the arena and altitude 100–10000 m");
   }
   IEnumerator Prepare(bool run)
   {
@@ -178,10 +197,12 @@ namespace NuclearCrashLab
    }
    telemetry?.Dispose();telemetry=null;contacts?.Dispose();contacts=null;eventLog?.Dispose();eventLog=null;ResetPerformance();takeDir=null;TakePath();BuildArena();state.Contacts=0;state.DamagedParts=0;state.DetachedParts=0;state.MinHp=100;state.MaxImpulse=0;state.ImpactSpeed=0;state.Frames=0;state.LastError="";state.RecordingFile="";state.FirstFailure="";state.FirstDamage="";state.FirstFailureTime=-1;state.FirstContactTime=-1;state.DamageEvents=0;damageEvents.Clear();watches.Clear();if(!batchActive){state.BatchIndex=state.BatchCount=0;state.BatchFolder="";}
    var definition=Encyclopedia.Lookup.Values.OfType<UnitDefinition>().FirstOrDefault(d=>d.jsonKey==scenario.VehicleKey);if(!definition||!definition.unitPrefab){busy=false;throw new Exception("Vehicle is not in the native catalog: "+scenario.VehicleKey);}
+   var prototypeAircraft=definition.unitPrefab.GetComponent<Aircraft>();
+   if(scenario.WaypointEnabled&&!prototypeAircraft)throw new InvalidOperationException("Waypoint trials require a fixed-wing aircraft");
    AimLaunch();var spawner=Object.FindObjectOfType<Spawner>();var global=reference.transform.GlobalPosition()+anchorOffset+new Vector3(scenario.X,scenario.Altitude+400+scenario.SpeedKmh/3.6f,scenario.Z);var rotation=Quaternion.Euler(scenario.Pitch,scenario.Yaw,scenario.Roll);var velocity=Velocity();
    if(definition.unitPrefab.GetComponent<Aircraft>())
    {
-    var prototype=definition.unitPrefab.GetComponent<Aircraft>();var load=new NuclearOption.SavedMission.Loadout();int station=0;foreach(var set in prototype.weaponManager.hardpointSets){var selected=scenario.Weapons!=null&&station<scenario.Weapons.Length?scenario.Weapons[station]:null;var weapon=selected==null?(scenario.Equip?set.weaponOptions.FirstOrDefault(w=>w):null):set.weaponOptions.FirstOrDefault(w=>w&&w.jsonKey==selected);if(!string.IsNullOrEmpty(selected)&&!weapon)throw new Exception("Weapon not available at station "+station+": "+selected);load.weapons.Add(weapon);station++;}
+    var prototype=prototypeAircraft;var load=new NuclearOption.SavedMission.Loadout();int station=0;foreach(var set in prototype.weaponManager.hardpointSets){var selected=scenario.Weapons!=null&&station<scenario.Weapons.Length?scenario.Weapons[station]:null;var weapon=selected==null?(scenario.Equip?set.weaponOptions.FirstOrDefault(w=>w):null):set.weaponOptions.FirstOrDefault(w=>w&&w.jsonKey==selected);if(!string.IsNullOrEmpty(selected)&&!weapon)throw new Exception("Weapon not available at station "+station+": "+selected);load.weapons.Add(weapon);station++;}
     if(scenario.LiveryIndex>=0&&((AircraftDefinition)definition).aircraftParameters.liveries.Count<=scenario.LiveryIndex)throw new Exception("Paint index outside the native catalog");
     var paint=scenario.LiveryIndex<0?default(LiveryKey):new LiveryKey(scenario.LiveryIndex);Aircraft a;spawningAircraft=true;try{a=spawner.SpawnAircraft(player,definition.unitPrefab,load,1,paint,global,rotation,velocity,null,reference.CurrentHQ,"CrashLab",1,scenario.Fuel);}finally{spawningAircraft=false;}target=a;if(a){if(player.Aircraft!=a)player.SetAircraft(a);a.SetGear(scenario.GearDown?LandingGear.GearState.LockedExtended:LandingGear.GearState.LockedRetracted);if(a.Ignition!=scenario.EngineOn)a.CmdToggleIgnition();}
    }
@@ -191,9 +212,11 @@ namespace NuclearCrashLab
    ProtectCamera();DisableNativeHUDUpdates();yield return new WaitForSecondsRealtime(.6f);owned=target.partLookup.Where(p=>p).Distinct().ToList();if(owned.Count==0||!owned.Any(p=>p.rb)){busy=false;throw new Exception("Native physical parts not ready");}
    DisableNativeHUDUpdates();
    Time.timeScale=0;Place(rotation,arena.transform.position+new Vector3(scenario.X,scenario.Altitude,scenario.Z),velocity);
+   InitializeTrialNavigation();
+   SetGroundLaunchAnchor();
    foreach(var p in owned){var witness=p.gameObject.AddComponent<ContactWitness>();witness.Lab=this;witness.Part=p;}StartObservation();
    Atomic(Path.Combine(takeDir,"scenario.json"),scenario);Atomic(Path.Combine(takeDir,"camera-settings.json"),new{manualFollowOrbit=manualFollowOrbit.Value,scope="Camera controls at trial preparation. Manual offsets do not modify the scenario preset or vehicle physics."});Atomic(Path.Combine(takeDir,"initial-state.json"),new{scenario.VehicleKey,position=target.transform.position.ToString(),rotation=target.transform.eulerAngles.ToString(),velocity=velocity.ToString(),parts=owned.Count,bodies=owned.Count(p=>p.rb),mass=owned.Where(p=>p.rb).Sum(p=>p.rb.mass),nativePhysics=true});
-   telemetry=new StreamWriter(Path.Combine(takeDir,"telemetry.csv"));telemetry.WriteLine("time_s,speed_mps,height_m,min_hp,parts,damaged,detached,contacts,max_impulse_ns");contacts=new StreamWriter(Path.Combine(takeDir,"contacts.csv"));contacts.WriteLine("time_s,part,other,relative_speed_mps,impulse_ns,x,y,z");
+   telemetry=new StreamWriter(Path.Combine(takeDir,"telemetry.csv"));telemetry.WriteLine("time_s,speed_mps,height_m,min_hp,parts,damaged,detached,contacts,max_impulse_ns,aircraft_g,peak_abs_g,waypoint_distance_m");contacts=new StreamWriter(Path.Combine(takeDir,"contacts.csv"));contacts.WriteLine("time_s,part,other,relative_speed_mps,impulse_ns,x,y,z");
    state.Vehicle=scenario.VehicleKey;state.Phase="Armed";state.Message="Vehicle ready at the requested pose. Release to run native physics.";state.Paused=true;state.Elapsed=0;busy=false;Sample();SaveState();Logger.LogInfo("CRASH_LAB_ARMED "+scenario.VehicleKey+" parts="+owned.Count);
    if(run)Release();
   }
@@ -228,7 +251,7 @@ namespace NuclearCrashLab
    if(target){var body=target.GetComponent<Rigidbody>()??owned.Where(p=>p&&p.rb).Select(p=>p.rb).FirstOrDefault();state.Speed=body?body.velocity.magnitude:0;state.Altitude=target.transform.position.y-arena.transform.position.y;var parts=owned.Where(p=>p).ToArray();state.Parts=parts.Length;state.MinHp=parts.Length>0?parts.Min(p=>p.hitPoints):0;state.DamagedParts=parts.Count(p=>p.hitPoints<99.9f);state.DetachedParts=parts.Count(p=>(Get(p,"detachedFromUnit")as bool?)==true);}
    if(owned.Count>0){state.DamagedParts=Mathf.Max(state.DamagedParts,owned.Count(p=>!p||p.hitPoints<99.9f));state.DetachedParts=Mathf.Max(state.DetachedParts,owned.Count(p=>!p||(Get(p,"detachedFromUnit")as bool?)==true));}
    state.Paused=Time.timeScale==0;if(state.Phase=="Running")state.Elapsed=Time.time-began;
-   if(telemetry!=null&&state.Phase=="Running"&&Time.realtimeSinceStartup>=nextSample){nextSample=Time.realtimeSinceStartup+.1f;telemetry.WriteLine(FormattableString.Invariant($"{state.Elapsed},{state.Speed},{state.Altitude},{state.MinHp},{state.Parts},{state.DamagedParts},{state.DetachedParts},{state.Contacts},{state.MaxImpulse}"));telemetry.Flush();}
+   if(telemetry!=null&&state.Phase=="Running"&&Time.realtimeSinceStartup>=nextSample){nextSample=Time.realtimeSinceStartup+.1f;telemetry.WriteLine(FormattableString.Invariant($"{state.Elapsed},{state.Speed},{state.Altitude},{state.MinHp},{state.Parts},{state.DamagedParts},{state.DetachedParts},{state.Contacts},{state.MaxImpulse},{state.CurrentG},{state.PeakG},{state.WaypointDistance}"));telemetry.Flush();}
   }
   internal void Contact(UnitPart part,Collision c){if(state.Phase!="Running")return;if(state.FirstContactTime<0){state.FirstContactTime=Time.time-began;Event(part,"first-contact","native OnCollisionEnter: "+c.collider.name);}lastContact=Time.time-began;state.Contacts++;state.MaxImpulse=Mathf.Max(state.MaxImpulse,c.impulse.magnitude);state.ImpactSpeed=Mathf.Max(state.ImpactSpeed,c.relativeVelocity.magnitude);var p=c.contactCount>0?c.GetContact(0).point:part.transform.position;contacts?.WriteLine(FormattableString.Invariant($"{Time.time-began},{part.name.Replace(',','_')},{c.collider.name.Replace(',','_')},{c.relativeVelocity.magnitude},{c.impulse.magnitude},{p.x},{p.y},{p.z}"));}
   void SaveState(){try{Atomic(Path.Combine(root,"state.json"),state);}catch(IOException){}}
@@ -284,7 +307,14 @@ namespace NuclearCrashLab
   [HarmonyPatch]class NeutralInputs
   {
    static MethodBase TargetMethod()=>AccessTools.Method(Find("PilotPlayerState"),"PlayerAxisControls");
-   static void Postfix(object __instance){var lab=Instance;if(!lab||!lab.target)return;var pilot=Get(__instance,"pilot")as Pilot;if(!pilot||pilot.aircraft!=lab.target)return;var inputs=Get(__instance,"controlInputs")as ControlInputs;if(inputs==null)return;inputs.pitch=inputs.roll=inputs.yaw=0;inputs.throttle=lab.scenario.Throttle;inputs.brake=0;}
+   static void Postfix(object __instance){
+    var lab=Instance;if(!lab||!lab.target)return;
+    var pilot=Get(__instance,"pilot")as Pilot;if(!pilot||pilot.aircraft!=lab.target)return;
+    var inputs=Get(__instance,"controlInputs")as ControlInputs;if(inputs==null)return;
+    inputs.pitch=inputs.roll=inputs.yaw=inputs.brake=0;
+    inputs.throttle=lab.scenario.Throttle;
+    lab.ApplyWaypoint(pilot.aircraft,inputs);
+   }
   }
  }
  public sealed class ContactWitness:MonoBehaviour {internal NativeLab Lab;internal UnitPart Part;void OnCollisionEnter(Collision c){if(Lab)Lab.Contact(Part,c);}}

@@ -18,6 +18,8 @@ namespace NuclearCrashLab {
   ConfigEntry<string> outputSetting,encoderSetting;
   ConfigEntry<KeyCode> panelKey;
   float savedScale;int savedLimit;bool savedBackground,savedCursor;CursorLockMode savedCursorLock;
+  bool savedAudioPause,labMenuOpen,menuAudioPause;
+  float menuTimeScale;
   CapturePipeline captureSession;
   readonly Dictionary<Behaviour,bool> hiddenBehaviours=new Dictionary<Behaviour,bool>();
   readonly Dictionary<Canvas,bool> hiddenCanvases=new Dictionary<Canvas,bool>();
@@ -44,6 +46,7 @@ namespace NuclearCrashLab {
   }
   void BeginSessionSettings(){
    savedScale=Time.timeScale;savedLimit=Application.targetFrameRate;savedBackground=Application.runInBackground;savedCursor=Cursor.visible;savedCursorLock=Cursor.lockState;
+   savedAudioPause=AudioListener.pause;labMenuOpen=false;
    startupStages.Clear();lastLoadingPhase=null;
    state=new State{Pid=System.Diagnostics.Process.GetCurrentProcess().Id};takeDir=null;
    labActive=true;Application.runInBackground=true;panelVisible=true;state.Phase="Starting";state.Message="Loading the offline laboratory";SaveState();
@@ -72,7 +75,7 @@ namespace NuclearCrashLab {
    if(!labActive&&GameManager.gameState!=GameState.Menu){panelVisible=false;return;}
    if(panelKey.Value!=KeyCode.None&&panelKey.Value!=KeyCode.F8&&Input.GetKeyDown(panelKey.Value))panelVisible=!panelVisible;
    if(labActive&&ready&&GameManager.gameState!=GameState.SinglePlayer)ShutdownLab();
-   if(panelVisible&&!cameraLooking){Cursor.visible=true;Cursor.lockState=CursorLockMode.None;}
+   if(panelVisible&&!cameraLooking&&!labMenuOpen){Cursor.visible=true;Cursor.lockState=CursorLockMode.None;}
   }
   void CreateLabCamera(){
    cameraController=Object.FindObjectOfType<CameraStateManager>();
@@ -105,9 +108,33 @@ namespace NuclearCrashLab {
     foreach(var item in hiddenListeners)if(item.Key)item.Key.enabled=item.Value;hiddenListeners.Clear();
     captureSession?.Dispose();captureSession=null;if(camera)Object.Destroy(camera.gameObject);camera=null;
     if(arena)Object.Destroy(arena);foreach(var item in stageObjects)if(item)Object.Destroy(item);stageObjects.Clear();arena=null;
-    foreach(var id in new[]{"controls","missiles","missile-impact","missile-collision-scope","missile-collision-hit","missile-tracking","local-ui","hud-reports","target-camera","camera-origin"})new Harmony("jp.nuclearoption.crashlab."+id).UnpatchSelf();
+    foreach(var id in new[]{"controls","missiles","missile-impact","missile-collision-scope","missile-collision-hit","missile-tracking","local-ui","hud-reports","target-camera","camera-origin","menu-pause","menu-resume"})new Harmony("jp.nuclearoption.crashlab."+id).UnpatchSelf();
     if(savedParser!=null)foreach(var pair in parserSettings)pair.Key.SetValue(savedParser,pair.Value);savedParser=null;parserSettings.Clear();
-   }finally{Time.timeScale=savedScale;Application.targetFrameRate=savedLimit;Application.runInBackground=savedBackground;Cursor.visible=savedCursor;Cursor.lockState=savedCursorLock;ready=false;busy=false;batchActive=false;batchCancel=false;labActive=false;closing=false;}
+   }finally{Time.timeScale=savedScale;AudioListener.pause=savedAudioPause;labMenuOpen=false;Application.targetFrameRate=savedLimit;Application.runInBackground=savedBackground;Cursor.visible=savedCursor;Cursor.lockState=savedCursorLock;ready=false;busy=false;batchActive=false;batchCancel=false;labActive=false;closing=false;}
+  }
+  [HarmonyPatch(typeof(GameplayUI),"PauseGame")]
+  class LabPauseMenu {
+   static void Prefix(){
+    var lab=Instance;
+    if(!lab||!lab.labActive||!lab.ready||lab.labMenuOpen)return;
+    lab.menuTimeScale=Time.timeScale;
+    lab.menuAudioPause=AudioListener.pause;
+    lab.labMenuOpen=true;
+    lab.cameraLooking=false;
+   }
+  }
+  [HarmonyPatch(typeof(GameplayUI),"ResumeGame")]
+  class LabResumeMenu {
+   static void Postfix(GameplayUI __instance){
+    var lab=Instance;
+    if(!lab||!lab.labActive||!lab.labMenuOpen)return;
+    lab.labMenuOpen=false;
+    Time.timeScale=lab.menuTimeScale;
+    AudioListener.pause=lab.menuAudioPause;
+    var canvas=Get(__instance,"gameplayCanvas") as Canvas;
+    if(canvas)canvas.enabled=false;
+    lab.SaveState();
+   }
   }
   void OnDestroy(){ShutdownLab();if(menuButton)Object.Destroy(menuButton.gameObject);if(ReferenceEquals(Instance,this))Instance=null;}
   IEnumerator SavePanelFrame(){

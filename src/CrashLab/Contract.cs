@@ -16,6 +16,8 @@ namespace NuclearCrashLab
   public string MissileKey="";
   public string ContentModId="";
   public bool MissileEnabled=false,MissileAutomatic=true;
+  public bool MissileFromGround,WaypointEnabled;
+  public float WaypointX,WaypointZ=-3000,WaypointAltitude=1000;
   public bool MissilePrelaunchCue=true;
   public float MissileDelay=1,MissileDistance=800,MissileBearing=180,MissileElevation=0,MissileSpeedKmh=600;
   public int RecordWidth=2560,RecordHeight=1440,RecordFps=30;public float Duration=12;
@@ -42,5 +44,7 @@ namespace NuclearCrashLab
   public bool SlowMotion,WaterEntry,PredictionAvailable;
   public int BatchIndex,BatchCount,DamageEvents,DiagnosticPrimitives;
   public int CameraShells;
+  public float WaypointDistance=-1,CurrentG,PeakG;
+  public bool WaypointReached;
  }
 }

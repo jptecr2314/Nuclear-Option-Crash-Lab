@@ -25,13 +25,13 @@
   "artifacts": [
     {
       "fileName": "NuclearCrashLab-NOMM.zip",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "category": "preRelease",
       "type": "plugin",
       "gameVersion": "0.34.6",
-      "downloadUrl": "https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases/download/v0.5.1/NuclearCrashLab-NOMM.zip",
+      "downloadUrl": "https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases/download/v0.6.0/NuclearCrashLab-NOMM.zip",
       "dependencies": [],
-      "hash": "sha256:adb8dcb117501b28655202c326ad86ba3711a5b942567b412f490b5c769ea16f"
+      "hash": "sha256:2835bdee0ce49833ef74f0c9e8ff19f2308734382533cc1be4062a25ec0da664"
     }
   ]
 }

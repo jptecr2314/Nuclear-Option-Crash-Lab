@@ -40,12 +40,12 @@ namespace NuclearCrashLab {
    if(names.Length==0){GUILayout.Label(caption+": none");return 0;}GUILayout.Label(caption);GUILayout.BeginHorizontal();current=Mathf.Clamp(current,0,names.Length-1);if(GUILayout.Button("<",GUILayout.Width(32)))current=(current+names.Length-1)%names.Length;GUILayout.Label(names[current],GUI.skin.box,GUILayout.ExpandWidth(true));if(GUILayout.Button(">",GUILayout.Width(32)))current=(current+1)%names.Length;GUILayout.EndHorizontal();return current;
   }
   void DrawInGamePanel(){
-   if(GameManager.gameState==GameState.Multiplayer)return;
+   if(GameManager.gameState==GameState.Multiplayer||labMenuOpen)return;
    if(labActive&&ready&&scenario.CameraMode=="Free")GUI.Label(new Rect(Screen.width*.5f-5,Screen.height*.5f-10,20,20),"+");
    if(labActive&&!panelVisible&&GUI.Button(new Rect(16,18,210,32),"Show Crash Lab controls"))panelVisible=true;
    if(!panelVisible)return;
    panelRect.width=Math.Min(438,Screen.width-24);panelRect.height=Math.Max(260,Math.Min(690,Screen.height-72));panelRect.x=Mathf.Clamp(panelRect.x,0,Math.Max(0,Screen.width-panelRect.width));panelRect.y=Mathf.Clamp(panelRect.y,0,Math.Max(0,Screen.height-panelRect.height));
-   panelRect=GUI.Window(284030,panelRect,DrawPanelWindow,"NUCLEAR CRASH LAB  0.5.1");
+   panelRect=GUI.Window(284030,panelRect,DrawPanelWindow,"NUCLEAR CRASH LAB  0.6.0");
   }
   void DrawPanelWindow(int id){
    if(clearTextFocusRequested){GUI.FocusControl(null);GUIUtility.keyboardControl=0;clearTextFocusRequested=false;textEntryFocused=false;}
@@ -68,12 +68,16 @@ namespace NuclearCrashLab {
      draft.Environment=Cycle("Impact surface",draft.Environment,surfaceOptions);
      FloatInput("Altitude","Height above surface (m)");FloatInput("SpeedKmh","Initial speed (km/h)");FloatInput("Pitch","Nose pitch (+ down, degrees)");FloatInput("Descent","Velocity descent angle (degrees)");FloatInput("Yaw","Heading (degrees)");FloatInput("Roll","Roll (degrees)");FloatInput("X","Lateral offset X (m)");FloatInput("Z","Forward offset Z (m)");FloatInput("Duration","Trial duration (s)");FloatInput("Fuel","Fuel fraction (0 to 1)");FloatInput("Throttle","Throttle (0 to 1)");FloatInput("TimeScale","Simulation time scale");
      draft.GearDown=GUILayout.Toggle(draft.GearDown,"Landing gear down");draft.EngineOn=GUILayout.Toggle(draft.EngineOn,"Engines on");draft.AutoSlow=GUILayout.Toggle(draft.AutoSlow,"Automatic impact slow motion");
+     DrawWaypointMap();
     }else if(panelTab==1){
-     draft.MissileEnabled=GUILayout.Toggle(draft.MissileEnabled,"Enable one native missile per trial");draft.MissileAutomatic=GUILayout.Toggle(draft.MissileAutomatic,"Launch automatically after delay");
+     draft.MissileEnabled=GUILayout.Toggle(draft.MissileEnabled,"Enable native missile trial");draft.MissileAutomatic=GUILayout.Toggle(draft.MissileAutomatic,"Launch the first missile automatically after delay");
+     draft.MissileFromGround=GUILayout.Toggle(draft.MissileFromGround,"Launch from ground at prepared bearing and distance");
      if(panelMissiles.Length>0){int selected=CycleItem("Missile",Array.FindIndex(panelMissiles,e=>e.Key==draft.MissileKey),panelMissiles.Select(e=>e.Name).ToArray());draft.MissileKey=panelMissiles[selected].Key;}
      FloatInput("MissileDelay","Launch delay (s)");FloatInput("MissileDistance","Launch distance (m)");FloatInput("MissileBearing","Bearing from initial heading (degrees)");FloatInput("MissileElevation","Elevation (degrees)");FloatInput("MissileSpeedKmh","Initial missile speed (km/h)");draft.MissilePrelaunchCue=GUILayout.Toggle(draft.MissilePrelaunchCue,"One-time native target designation");
      GUILayout.Label("Native seeker, fuze and damage. This controlled launch does not simulate a firing platform's sensors.");
-     GUI.enabled=state.Phase=="Running"&&!state.Paused&&draft.MissileEnabled&&state.MissilesLaunched==0;if(GUILayout.Button("Fire missile now"))SubmitUI("fire-missile");GUI.enabled=true;
+     GUI.enabled=CanLaunchMissile&&scenario.MissileEnabled;if(GUILayout.Button("Fire missile now"))SubmitUI("fire-missile");GUI.enabled=true;
+     GUI.enabled=state.Phase=="Running"&&trialMissile;if(GUILayout.Button("Retire active missile"))SubmitUI("retire-missile");GUI.enabled=true;
+     GUILayout.Label("Launch setup applies on prepare. Fire again when the previous missile is gone, or retire it after a miss.");
     }else if(panelTab==2){
      var equipment=panelEquipment.FirstOrDefault(e=>e.Key==draft.VehicleKey);
      if(equipment==null)GUILayout.Label("No aircraft loadout controls for this vehicle.");
@@ -91,18 +95,21 @@ namespace NuclearCrashLab {
      GUILayout.Label("Free view: WASD / QE moves, Shift boosts, hold RMB to look. "+cockpitKey.Value+" toggles cockpit/free view.");
      GUILayout.Label(manualFollowOrbit.Value?"Follow / Orbit manual controls ON: WASD / QE, Shift, RMB orbit, wheel zoom. New trials restore the preset.":"Follow / Orbit use preset movement. Optional manual controls are available in the Camera config / Configuration Manager.");
      if(panelMissiles.Length>0){int selected=CycleItem("Camera-fired missile ("+cameraMissileKey.Value+")",Array.FindIndex(panelMissiles,e=>e.Key==draft.MissileKey),panelMissiles.Select(e=>e.Name).ToArray());draft.MissileKey=panelMissiles[selected].Key;}
-     GUI.enabled=state.Phase=="Running"&&!state.Paused&&state.MissilesLaunched==0;if(GUILayout.Button("Launch missile from camera ("+cameraMissileKey.Value+")"))UIAction(()=>FireTrialMissile(true));GUI.enabled=true;
+     GUI.enabled=CanLaunchMissile;if(GUILayout.Button("Launch missile from camera ("+cameraMissileKey.Value+")"))UIAction(()=>FireTrialMissile(true));GUI.enabled=true;
      if(shells.Length>0){int selected=CycleItem("Native ballistic gun / ammunition",Array.FindIndex(shells,e=>e.Key==draft.ShellKey),shells.Select(e=>e.Name).ToArray());draft.ShellKey=shells[selected].Key;}
      GUI.enabled=state.Phase=="Running"&&!state.Paused;if(GUILayout.Button("Fire one native shell ("+cameraShellKey.Value+")"))UIAction(FireCameraShell);GUI.enabled=true;
      IntInput("RecordWidth","Capture width");IntInput("RecordHeight","Capture height");IntInput("RecordFps","Video frames per second");
      if(GUILayout.Button("Save HDR-to-SDR screenshot"))SubmitUI("screenshot");
      GUI.enabled=state.Phase=="Running"&&!state.Paused&&!state.Recording;if(GUILayout.Button("Start optional video recording"))UIAction(()=>Handle(new Command{Id=Guid.NewGuid().ToString(),Action="record",Scenario=draft.Copy()}));GUI.enabled=true;
      if(state.Recording&&GUILayout.Button("Stop video recording"))SubmitUI("stop-record");
-     GUILayout.Label("Camera firing requires a running trial and a position outside the vehicle. One missile per trial; shells use native ballistics and damage. Cockpit view uses the native seat viewpoint, without the flight HUD. MP4 requires your own FFmpeg.");
+     GUILayout.Label("Camera firing requires a running trial and a position outside the vehicle. One active missile at a time. Cockpit is a seat view; MP4 requires FFmpeg.");
     }else{
      GUILayout.Label("Output folder: "+outputRoot);GUILayout.Label("Optional FFmpeg executable:");string value=TextEntry("ffmpeg",encoderSetting.Value);if(value!=encoderSetting.Value)encoderSetting.Value=value;
-     if(GUILayout.Button("Save current preset"))UIAction(()=>{Directory.CreateDirectory(outputRoot);File.WriteAllText(Path.Combine(outputRoot,"preset.json"),JsonConvert.SerializeObject(draft,Formatting.Indented));uiMessage="Preset saved.";});
-     if(GUILayout.Button("Load saved preset"))UIAction(()=>{var loaded=JsonConvert.DeserializeObject<Scenario>(File.ReadAllText(Path.Combine(outputRoot,"preset.json")));Validate(loaded);draft=loaded;numberText.Clear();invalidNumbers.Clear();});
+     GUILayout.Label("Preset name");presetName=TextEntry("presetName",presetName);
+     GUILayout.Label("Presets folder: "+Path.Combine(outputRoot,"Presets"));
+     if(GUILayout.Button("Save named preset"))UIAction(()=>{if(invalidNumbers.Count>0)throw new FormatException("Finish entering valid numbers before saving");SavePreset(presetName,draft);});
+     if(GUILayout.Button("Load named preset"))UIAction(()=>LoadPreset(presetName));
+     if(!string.IsNullOrEmpty(presetMessage))GUILayout.Label(presetMessage);
      if(GUILayout.Button("Run preset twice (A/B repeatability)"))UIAction(()=>{Validate(draft);Handle(new Command{Id=Guid.NewGuid().ToString(),Action="batch",Trials=new[]{draft.Copy(),draft.Copy()}});});
      if(batchActive&&GUILayout.Button("Cancel batch"))SubmitUI("cancel-batch");
      GUILayout.Label("Each run saves its scenario, native damage timeline, contacts, missile tracking and wall-clock frame times. Repeating conditions does not guarantee identical physics results.");
@@ -111,6 +118,7 @@ namespace NuclearCrashLab {
     GUI.enabled=!busy&&!batchActive;GUILayout.BeginHorizontal();if(GUILayout.Button("Prepare / pause"))SubmitUI("prepare");if(GUILayout.Button("Run / repeat"))SubmitUI("run");GUILayout.EndHorizontal();GUI.enabled=true;
     GUILayout.BeginHorizontal();GUI.enabled=state.Phase=="Armed"&&!busy;if(GUILayout.Button("Release"))SubmitUI("release");GUI.enabled=state.Phase=="Running"&&!state.Paused;if(GUILayout.Button("Pause"))SubmitUI("pause");GUI.enabled=state.Phase=="Running"&&state.Paused;if(GUILayout.Button("Resume"))SubmitUI("resume");GUI.enabled=true;GUILayout.EndHorizontal();
     GUILayout.Label(string.Format(CultureInfo.InvariantCulture,"{0:F2} s | damaged {1} | detached {2} | {3:F1} real FPS",state.Elapsed,state.DamagedParts,state.DetachedParts,state.RealFps));
+    if(scenario.WaypointEnabled)GUILayout.Label(FormattableString.Invariant($"Waypoint {(state.WaypointReached?"reached":state.WaypointDistance.ToString("F0")+" m")} | {state.CurrentG:F2} g | peak {state.PeakG:F2} g"));
     GUILayout.Label(state.Message);if(!string.IsNullOrEmpty(state.LastError))GUILayout.Label(state.LastError);
     if(GUILayout.Button("End laboratory and return to menu"))UIAction(CloseIntegratedLab);
    }

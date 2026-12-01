@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Closing Esc restores the trial's audio and prior simulation speed. A trial paused in the lab stays paused until Resume.
+- Choose a destination on the Scenario tab's waypoint map and watch a supported fixed-wing aircraft fly toward it with its native autopilot. The panel reports measured G load.
+- Launch from a fixed terrain or arena-floor point using the prepared bearing and distance.
+- Save and load named presets in Files. The panel shows their path, and Default can still read the previous preset.json.
+- Cockpit view uses the intact native seat and cockpit renderer layers. Leaving restores renderer state. This is a diagnostic seat view without the full flight HUD.
+- Fire again after the previous missile is gone, or retire an active miss. Reports identify each shot.
+
 ## 0.5.1
 
 - Added Camera > Manual Follow and Orbit controls in BepInEx config, also discoverable by Configuration Manager.
