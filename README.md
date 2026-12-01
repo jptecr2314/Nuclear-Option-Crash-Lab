@@ -1,4 +1,4 @@
-# Nuclear Crash Lab 0.6.0
+# Nuclear Crash Lab 0.6.1
 
 [Published releases](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab/releases) | [Repository and source](https://github.com/jptecr2314/Nuclear-Option-Crash-Lab)
 
@@ -50,6 +50,19 @@ Choose a vehicle and scenario, then **Prepare / pause** and **Release**, or
 Pause/Resume control an active trial. **End laboratory and return to menu**
 restores the normal interface and session settings. An isolated mod profile also
 restarts the normal game; the all-mods session returns to the menu directly.
+
+Enable **Free run · finish manually** in **Scenario** to run without the trial
+timer. **Finish & save** stops the simulation at its current pose and saves the
+trial, even while paused. Timed scenarios can also be ended early. Batch runs
+require a duration. Preparing another trial or leaving the lab saves an active
+trial before the scene is cleared.
+
+The **Timeline** tab shows the first contact, first damage and detachment,
+observed native ejections, and removal of tracked pieces. The same entries are
+saved in `timeline.json` with the trial. A removal entry means a tracked physical
+object ceased to exist. The lab does not infer a cleanup cause or treat a piece
+leaving the camera view as removal. Free runs keep a rolling frame sample of up
+to 60,000 frames and report any older samples dropped from the performance report.
 
 In **Scenario**, enable **Fly toward a waypoint** and click the arena map or
 enter X/Z offsets and altitude. The native fixed-wing autopilot steers the test
@@ -156,6 +169,6 @@ Source is supplied for review; no new project-wide open-source license is implie
 Tested on Windows with representative native aircraft and a selected aircraft
 mod. This does not certify every aircraft, operating system or weak-PC workload.
 
-## Validation of 0.6.0
+## Validation of 0.6.1
 
-17 native checks passed on this DLL. Native offline game validation of Esc and panel pause state, presets, fixed-wing waypoint/G, Alkyon and Courier cockpit, sequential ground launches and native damage. Menu and panel handlers exercised through the private fixture. No hardware audio capture. `validation.json` records the exact binary. Earlier profile/aircraft tests belong to their respective versions; these representative Windows tests are not universal mod or hardware certification. The NOMM community catalogue is a separate publication step.
+10 native checks passed on this DLL. Native offline free run, manual finish while paused, timed control, native crash and ejection milestones, saves before replacement or exit. Private command handlers. No long-duration, debris-cleanup or video-recording stress test. `validation.json` records the exact binary. Earlier profile/aircraft tests belong to their respective versions; these representative Windows tests are not universal mod or hardware certification. The NOMM community catalogue is a separate publication step.

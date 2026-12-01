@@ -16,7 +16,7 @@ using Player=NuclearOption.Networking.Player;
 
 namespace NuclearCrashLab
 {
- [BepInPlugin("jp.nuclearoption.crashlab", "Nuclear Option Crash Lab", "0.6.0")]
+ [BepInPlugin("jp.nuclearoption.crashlab", "Nuclear Option Crash Lab", "0.6.1")]
  public sealed partial class NativeLab:BaseUnityPlugin
  {
   internal static NativeLab Instance;
@@ -75,6 +75,7 @@ namespace NuclearCrashLab
    new Harmony("jp.nuclearoption.crashlab.camera-origin").CreateClassProcessor(typeof(LabCameraOrigin)).Patch();
    new Harmony("jp.nuclearoption.crashlab.menu-pause").CreateClassProcessor(typeof(LabPauseMenu)).Patch();
    new Harmony("jp.nuclearoption.crashlab.menu-resume").CreateClassProcessor(typeof(LabResumeMenu)).Patch();
+   new Harmony("jp.nuclearoption.crashlab.ejection-timeline").CreateClassProcessor(typeof(LabEjectionWitness)).Patch();
    CreateLabCamera();DisableNativeHUDUpdates();
    var catalog=Encyclopedia.Lookup.Values.OfType<UnitDefinition>().Where(d=>d&&d.unitPrefab&&(d.unitPrefab.GetComponent<Aircraft>()||d.unitPrefab.GetComponent<GroundVehicle>()||d.unitPrefab.GetComponent<Ship>())).GroupBy(d=>d.jsonKey).Select(g=>g.First()).Select(d=>new CatalogEntry{Key=d.jsonKey,Name=string.IsNullOrEmpty(d.unitName)?d.name:d.unitName,Code=(d as AircraftDefinition)?.code,Kind=d.unitPrefab.GetComponent<Aircraft>()?"Aircraft":d.unitPrefab.GetComponent<Ship>()?"Ship":"Ground vehicle"}).OrderBy(d=>d.Kind).ThenBy(d=>d.Key).ToArray();
    foreach(var entry in catalog){if(entry.Key=="jp_superheavy_ground_test")entry.Name="Courier";if(entry.Key=="jp_bg280_bomber")entry.Name="Bastion";}
@@ -93,7 +94,8 @@ namespace NuclearCrashLab
    if(!ready)return;
    UpdateMissileTrial();
    if(Time.realtimeSinceStartup>=nextStatus){nextStatus=Time.realtimeSinceStartup+.1f;Sample();UpdateFeatures();SaveState();}
-   if(state.Phase=="Running"&&Time.time-began>=scenario.Duration){FinishPerformance();StopRecording();Time.timeScale=0;state.Phase="Complete";state.SlowMotion=false;state.Message="Trial complete. Repeat creates a fresh native vehicle.";WriteSummary();SaveState();}
+   if(state.Phase=="Running"&&!scenario.ManualFinish&&Time.time-began>=scenario.Duration)
+    FinishTrial("duration", "Trial duration reached. Results saved.");
   }
   void LateUpdate()
   {
@@ -119,7 +121,11 @@ namespace NuclearCrashLab
    if(command.Action=="open-lab"){OpenIntegratedLab();return;}
    if(command.Action=="close-lab"){CloseIntegratedLab();return;}
    if(command.Action=="panel"){panelVisible=!panelVisible;return;}
-   if(IsPrivateProfile&&command.Action=="panel-tab"){if(command.Index<0||command.Index>4)throw new Exception("Unknown panel tab");panelTab=command.Index;panelVisible=true;return;}
+   if(IsPrivateProfile&&command.Action=="panel-tab"){if(command.Index<0||command.Index>5)throw new Exception("Unknown panel tab");panelTab=command.Index;panelVisible=true;return;}
+   if(IsPrivateProfile&&command.Action=="review-ejection"){
+    if(state.Phase!="Running"||!(target is Aircraft aircraft)||!aircraft.pilots.Any(p=>p&&p.HasEjectionSeat()))throw new InvalidOperationException("A running ejection-capable aircraft is required");
+    aircraft.StartEjectionSequence();return;
+   }
    if(IsPrivateProfile&&command.Action=="panel-frame"){StartCoroutine(SavePanelFrame());return;}
    if(IsPrivateProfile&&command.Action=="camera-info"){SaveCameraInfo();return;}
    if(IsPrivateProfile&&command.Action=="review-pause-menu"){
@@ -151,7 +157,13 @@ namespace NuclearCrashLab
    if(command.Action!="quit")RequireActiveLab();
    if(labMenuOpen&&command.Action!="quit")throw new InvalidOperationException("Close the pause menu to use trial controls");
    if(batchActive&&(command.Action=="run"||command.Action=="prepare"||command.Action=="batch"))throw new Exception("A batch is running. Cancel it before starting another trial.");
-   if(command.Scenario!=null&&(command.Action=="prepare"||command.Action=="run")){Validate(command.Scenario);scenario=command.Scenario;}
+   if(command.Action=="prepare"||command.Action=="run"||command.Action=="batch"){
+    if(busy)throw new InvalidOperationException("Wait for vehicle preparation");
+    if(command.Scenario!=null)Validate(command.Scenario);
+    if(command.Action=="batch")ValidateBatch(command.Trials);
+    if(state.Phase=="Running")FinishTrial("replaced", "Previous trial ended and saved.");
+    if(command.Scenario!=null&&command.Action!="batch")scenario=command.Scenario;
+   }
    if(command.Action=="camera"&&command.Scenario!=null){Validate(command.Scenario);var visual=command.Scenario;scenario.CameraMode=visual.CameraMode;scenario.CameraX=visual.CameraX;scenario.CameraY=visual.CameraY;scenario.CameraZ=visual.CameraZ;scenario.CameraSpeed=visual.CameraSpeed;scenario.CameraSensitivity=visual.CameraSensitivity;scenario.ShowPrediction=visual.ShowPrediction;scenario.DiagnosticMode=visual.DiagnosticMode;if(!string.IsNullOrEmpty(visual.ShellKey))draft.ShellKey=visual.ShellKey;if(!string.IsNullOrEmpty(visual.MissileKey))draft.MissileKey=visual.MissileKey;}
    if(command.Action=="record"&&command.Scenario!=null&&!state.Recording){Validate(command.Scenario);scenario.RecordWidth=command.Scenario.RecordWidth;scenario.RecordHeight=command.Scenario.RecordHeight;scenario.RecordFps=command.Scenario.RecordFps;}
    switch(command.Action)
@@ -160,6 +172,10 @@ namespace NuclearCrashLab
     case "batch":if(busy)throw new Exception("Wait for vehicle preparation");StartCoroutine(Safe(Batch(command.Trials)));break;
     case "cancel-batch":if(!batchActive)throw new Exception("No batch is running");batchCancel=true;FinishPerformance();StopRecording();Time.timeScale=0;state.Phase="Cancelled";state.Message="Batch cancelled; completed results preserved";WriteSummary();break;
     case "release":Release();break;
+    case "finish":
+     if(batchActive||state.Phase!="Running")throw new InvalidOperationException("Finish & save requires an active individual trial");
+     FinishTrial("manual", "Trial ended. Results saved.");
+     break;
     case "fire-missile":FireTrialMissile();break;
     case "retire-missile":RetireTrialMissile();break;
     case "pause":if(state.Phase!="Running")throw new Exception("Pause requires a running trial");Time.timeScale=0;state.Paused=true;break;
@@ -178,10 +194,10 @@ namespace NuclearCrashLab
   static void Validate(Scenario s)
   {
    foreach(var f in typeof(Scenario).GetFields().Where(f=>f.FieldType==typeof(float))){float n=(float)f.GetValue(s);if(float.IsNaN(n)||float.IsInfinity(n))throw new Exception("Scenario contains a non-finite number");}
-   if(s.Altitude<2||s.Altitude>2500||s.SpeedKmh<0||s.SpeedKmh>2500||s.Fuel<0||s.Fuel>1||s.TimeScale<.05||s.TimeScale>2||s.Duration<1||s.Duration>180||s.ArenaSize<400||s.ArenaSize>3000)throw new Exception("Scenario outside supported bounds");
+   if(s.Altitude<2||s.Altitude>2500||s.SpeedKmh<0||s.SpeedKmh>2500||s.Fuel<0||s.Fuel>1||s.TimeScale<.05||s.TimeScale>2||(!s.ManualFinish&&!(s.Duration>=1&&s.Duration<=180))||s.ArenaSize<400||s.ArenaSize>3000)throw new Exception("Scenario outside supported bounds");
    if(s.RecordWidth<640||s.RecordWidth>3840||s.RecordHeight<360||s.RecordHeight>2160||s.RecordWidth%2!=0||s.RecordHeight%2!=0||s.RecordFps<10||s.RecordFps>60)throw new Exception("Invalid recording dimensions/fps");
    if(s.SlowScale<.05f||s.SlowScale>1||s.SlowLead<0||s.SlowLead>5||s.SlowHold<0||s.SlowHold>5||s.LiveryIndex< -1)throw new Exception("Invalid slow motion or paint setting");
-   if(s.MissileEnabled&&(string.IsNullOrWhiteSpace(s.MissileKey)||s.MissileDistance<100||s.MissileDistance>10000||s.MissileDelay<0||s.MissileDelay>=s.Duration||s.MissileBearing<0||s.MissileBearing>360||s.MissileElevation< -80||s.MissileElevation>80||s.MissileSpeedKmh<0||s.MissileSpeedKmh>2500))throw new Exception("Invalid missile trial settings");
+   if(s.MissileEnabled&&(string.IsNullOrWhiteSpace(s.MissileKey)||s.MissileDistance<100||s.MissileDistance>10000||!(s.MissileDelay>=0&&s.MissileDelay<float.PositiveInfinity)||(!s.ManualFinish&&s.MissileDelay>=s.Duration)||s.MissileBearing<0||s.MissileBearing>360||s.MissileElevation< -80||s.MissileElevation>80||s.MissileSpeedKmh<0||s.MissileSpeedKmh>2500))throw new Exception("Invalid missile trial settings");
    if(!new[]{"Flat","Wall","Ramp","Obstacles","NativeRunway","NativeTerrain","NativeWater"}.Contains(s.Environment)||!new[]{"Auto","Follow","Fixed","Orbit","Free","Cockpit"}.Contains(s.CameraMode)||!new[]{"None","Health","Colliders","Joints"}.Contains(s.DiagnosticMode))throw new Exception("Unsupported arena, camera or diagnostic mode");
    if(s.CameraSpeed<1||s.CameraSpeed>1000||s.CameraSensitivity<=0||s.CameraSensitivity>2)throw new Exception("Camera speed must be 1..1000 m/s and sensitivity greater than 0 and at most 2 degrees/pixel");
    if(s.WaypointEnabled&&(!(Mathf.Abs(s.WaypointX)<=10000)||!(Mathf.Abs(s.WaypointZ)<=10000)||!(s.WaypointAltitude>=100&&s.WaypointAltitude<=10000)))throw new Exception("Waypoint offsets must be within 10 km of the arena and altitude 100–10000 m");
@@ -189,7 +205,7 @@ namespace NuclearCrashLab
   IEnumerator Prepare(bool run)
   {
    if(scenario.MissileEnabled)MissileDefinitionFor(scenario);
-   RequireActiveLab();FinishPerformance();WritePerformance();busy=true;state.Phase="Preparing";state.Message="Creating a fresh native vehicle";StopRecording();ResetCameraRig();ResetCameraWeapons();ResetMissileTrial();ProtectCamera();DetachNativeCamera();Time.timeScale=1;
+   RequireActiveLab();FinishPerformance();WritePerformance();busy=true;state.Phase="Preparing";state.Message="Creating a fresh native vehicle";StopRecording();ResetTimeline();ResetCameraRig();ResetCameraWeapons();ResetMissileTrial();ProtectCamera();DetachNativeCamera();Time.timeScale=1;
    if(target||owned.Count>0)
    {
     var previous=owned.Where(p=>p).Select(p=>p.gameObject).Distinct().ToArray();if(target)Object.Destroy(target.gameObject);foreach(var go in previous)if(go)Object.Destroy(go);target=null;owned.Clear();
@@ -228,7 +244,21 @@ namespace NuclearCrashLab
    foreach(var p in saved){p.Body.transform.SetPositionAndRotation(p.Position,p.Rotation);p.Body.position=p.Position;p.Body.rotation=p.Rotation;p.Body.velocity=velocity;p.Body.angularVelocity=Vector3.zero;}
    Physics.SyncTransforms();foreach(var p in saved)p.Body.interpolation=p.Mode;
   }
-  void Release(){RequireActiveLab();if(!target||busy||state.Phase!="Armed")throw new Exception("Release requires a prepared, armed trial");began=Time.time;state.Phase="Running";state.Paused=false;state.LastError="";state.Message="Native impact trial running";Time.timeScale=scenario.TimeScale;if(scenario.Record)StartRecording();BeginPerformance();}
+  void Release(){RequireActiveLab();if(!target||busy||state.Phase!="Armed")throw new Exception("Release requires a prepared, armed trial");began=Time.time;state.Phase="Running";state.Paused=false;state.LastError="";state.Message="Native impact trial running";Time.timeScale=scenario.TimeScale;AddTimeline("start",scenario.ManualFinish?"Free run started":"Timed trial started");if(scenario.Record)StartRecording();BeginPerformance();}
+  void FinishTrial(string reason,string message)
+  {
+   if(state.Phase!="Running")return;
+   SampleObservedParts();
+   FinishPerformance();
+   state.Elapsed=Time.time-began;
+   AddTimeline("finish",message);
+   Time.timeScale=0;
+   state.Phase="Complete";state.Paused=true;state.SlowMotion=false;
+   state.Message=message;state.FinishReason=reason;
+   StopRecording(false);
+   WriteSummary();
+   SaveState();
+  }
   string TakePath(){if(takeDir==null){string takes=IsPrivateProfile?Environment.GetEnvironmentVariable("NO_CRASH_TAKES"):null;takes=takes??Path.Combine(outputRoot,"Takes");Directory.CreateDirectory(takes);takeDir=Path.Combine(takes,DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+(++takeIndex).ToString("D3")+"-"+Guid.NewGuid().ToString("N").Substring(0,6));Directory.CreateDirectory(takeDir);state.Take=takeDir;}return takeDir;}
   void BuildArena()
   {
@@ -281,13 +311,13 @@ namespace NuclearCrashLab
    catch(Exception e){StopRecording();Fail(e,false);}
    finally{if(!video&&rt){rt.Release();Object.Destroy(rt);}capturing=false;}
   }
-  void StopRecording()
+  void StopRecording(bool saveSummary=true)
   {
    if(!state.Recording&&encoder==null)return;state.Recording=false;Time.captureFramerate=0;
    if(encoder!=null){try{encoder.Complete();if(encoder.Error!=null)state.LastError=encoder.Error;if(captureTarget)Atomic(state.RecordingFile+".capture.json",new{capture=captureSession.Metadata(captureTarget),queuedFrames=state.Frames,writtenFrames=encoder.WrittenFrames,error=encoder.Error,encoderThread="bounded worker; no Unity-thread pipe writes",captureFps=scenario.RecordFps,realTimePerformance=false});}catch(Exception e){state.LastError=e.Message;}finally{encoder.Dispose();encoder=null;}}
-   if(captureTarget){captureTarget.Release();Object.Destroy(captureTarget);}captureTarget=null;WriteSummary();SaveState();
+   if(captureTarget){captureTarget.Release();Object.Destroy(captureTarget);}captureTarget=null;if(saveSummary){WriteSummary();SaveState();}
   }
-  void WriteSummary(){if(takeDir!=null){Sample();WriteMissileReport();WritePerformance();eventLog?.Flush();Atomic(Path.Combine(takeDir,"events.json"),damageEvents);Atomic(Path.Combine(takeDir,"result.json"),state);}}
+  void WriteSummary(){if(takeDir!=null){Sample();WriteTimeline();WriteMissileReport();WritePerformance();eventLog?.Flush();Atomic(Path.Combine(takeDir,"events.json"),damageEvents);Atomic(Path.Combine(takeDir,"result.json"),state);}}
   void OnGUI(){DrawInGamePanel();if(ready&&labActive)DiagnosticGUI();}
   void OnApplicationQuit(){ShutdownLab();}
   IEnumerator AutoTest()

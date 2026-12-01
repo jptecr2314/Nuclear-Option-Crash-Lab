@@ -26,6 +26,8 @@ namespace NuclearCrashLab
   bool performanceActive,previousRecording,previousFocus;int performanceSteps,previousCapture,previousVSync,previousLimit;
   float previousScale;double performanceEpoch,previousWall,previousSim,nextPopulationWall;
   double? performanceImpact;string performanceImpactSource;
+  const int FreeRunFrameLimit=60000,FreeRunPopulationLimit=4096;
+  int droppedPerformanceFrames,droppedPopulationSamples;
   static double WallNow()=>Stopwatch.GetTimestamp()/(double)Stopwatch.Frequency;
   void ResetPerformance()
   {
@@ -35,6 +37,7 @@ namespace NuclearCrashLab
   void BeginPerformance()
   {
    performanceFrames.Clear();performancePopulation.Clear();captureSteps.Clear();performanceImpact=null;performanceImpactSource=null;
+   droppedPerformanceFrames=droppedPopulationSamples=0;
    performanceColliders=owned.Where(p=>p).SelectMany(p=>p.GetComponentsInChildren<Collider>(true)).Distinct().ToArray();
    performanceBodies=owned.Where(p=>p).SelectMany(p=>p.GetComponentsInChildren<Rigidbody>(true)).Distinct().ToArray();
    performanceEpoch=WallNow();previousWall=0;previousSim=0;performanceSteps=0;performanceLastFrame=-1;nextPopulationWall=0;
@@ -51,6 +54,10 @@ namespace NuclearCrashLab
    int bodies=performanceBodies.Count(b=>b&&b.gameObject.activeInHierarchy),colliders=performanceColliders.Count(c=>c&&c.enabled&&c.gameObject.activeInHierarchy);
    state.ActiveTrackedBodies=bodies;state.ActiveTrackedColliders=colliders;
    performancePopulation.Add(new{wallSeconds=wall,simulatedSeconds=sim,activeTrackedRigidbodies=bodies,activeTrackedColliders=colliders,contacts=state.Contacts,detachedOrDestroyed=state.DetachedParts});
+   if(scenario.ManualFinish&&performancePopulation.Count>FreeRunPopulationLimit){
+    performancePopulation.RemoveRange(0,512);
+    droppedPopulationSamples+=512;
+   }
    nextPopulationWall=wall+.5;
   }
   void SamplePerformanceFrame()
@@ -62,6 +69,10 @@ namespace NuclearCrashLab
    // Do not count the partial frame in which Release was called or duplicate ticks.
    if(wall>previousWall&&Time.frameCount!=performanceLastFrame){
     if(performanceLastFrame>=0&&(running||previousScale>0))performanceFrames.Add(new PerformanceFrame{WallStart=previousWall,WallEnd=wall,SimStart=previousSim,SimEnd=sim,Frame=Time.frameCount,FixedSteps=performanceSteps,Recording=previousRecording,CaptureFps=previousCapture,Focused=previousFocus,TimeScale=previousScale,VSync=previousVSync,FrameLimit=previousLimit,Boundary=boundary});
+    if(scenario.ManualFinish&&performanceFrames.Count>FreeRunFrameLimit){
+     performanceFrames.RemoveRange(0,4096);
+     droppedPerformanceFrames+=4096;
+    }
     performanceLastFrame=Time.frameCount;performanceSteps=0;
     previousWall=wall;previousSim=sim;RememberPerformanceState();
     if(wall>=nextPopulationWall){PopulationPerformance(wall,sim);UpdatePerformanceState(wall);}
@@ -70,7 +81,9 @@ namespace NuclearCrashLab
   int performanceLastFrame=-1;
   void UpdatePerformanceState(double wall)
   {
-   var recent=performanceFrames.Where(f=>!f.Boundary&&f.WallEnd>=wall-1).ToArray();
+   int first=performanceFrames.Count;
+   while(first>0&&performanceFrames[first-1].WallEnd>=wall-1)first--;
+   var recent=performanceFrames.GetRange(first,performanceFrames.Count-first).Where(f=>!f.Boundary).ToArray();
    double seconds=recent.Sum(f=>f.WallEnd-f.WallStart);
    state.RealFps=seconds>0?recent.Length/seconds:0;
    var times=recent.Select(f=>f.Milliseconds).OrderBy(v=>v).ToArray();
@@ -86,7 +99,7 @@ namespace NuclearCrashLab
    File.WriteAllText(Path.Combine(takeDir,"frame-times.csv"),csv.ToString());
    if(captureSteps.Count>0)Atomic(Path.Combine(takeDir,"capture-steps.json"),captureSteps);
    var valid=performanceFrames.Where(f=>!f.Boundary).ToArray();
-   Atomic(Path.Combine(takeDir,"performance-summary.json"),new{clock="Stopwatch monotonic / Update-to-Update wall intervals",observedWallSpanSeconds=previousWall,observedSimSpanSeconds=previousSim,impactTime=performanceImpact,impactSource=performanceImpactSource,
+   Atomic(Path.Combine(takeDir,"performance-summary.json"),new{clock="Stopwatch monotonic / Update-to-Update wall intervals",observedWallSpanSeconds=previousWall,observedSimSpanSeconds=previousSim,impactTime=performanceImpact,impactSource=performanceImpactSource,droppedPerformanceFrames,droppedPopulationSamples,
     overall=PerformanceStats.Summary(valid),windows=performanceFrames.GroupBy(f=>PerformanceStats.Window(f,performanceImpact)).Select(g=>new{window=g.Key,stats=PerformanceStats.Summary(g)}).ToArray(),
     modes=valid.GroupBy(f=>new{f.Recording,f.CaptureFps,f.Focused,f.TimeScale,f.VSync,f.FrameLimit}).Select(g=>new{mode=g.Key,stats=PerformanceStats.Summary(g)}).ToArray(),
     population=performancePopulation,system=new{gpu=SystemInfo.graphicsDeviceName,cpu=SystemInfo.processorType,screenWidth=Screen.width,screenHeight=Screen.height,unity=Application.unityVersion},

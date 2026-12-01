@@ -26,7 +26,7 @@ namespace NuclearCrashLab {
    if(!panelMissiles.Any(e=>e.Key==draft.MissileKey))draft.MissileKey=panelMissiles.FirstOrDefault(e=>e.Key=="AAM2")?.Key??panelMissiles.FirstOrDefault()?.Key??"";
   }
   void UIAction(Action action){try{action();uiMessage="";}catch(Exception e){uiMessage=e.Message;}}
-  void SubmitUI(string action){UIAction(()=>{if(invalidNumbers.Count>0)throw new Exception("Finish entering valid numbers before starting a trial");Handle(new Command{Id=Guid.NewGuid().ToString(),Action=action,Scenario=(action=="prepare"||action=="run"||action=="camera")?draft.Copy():null});});}
+  void SubmitUI(string action){UIAction(()=>{bool usesDraft=action=="prepare"||action=="run"||action=="camera";if(usesDraft&&invalidNumbers.Count>0)throw new Exception("Finish entering valid numbers before applying the scenario");Handle(new Command{Id=Guid.NewGuid().ToString(),Action=action,Scenario=usesDraft?draft.Copy():null});});}
   void FloatInput(string field,string label){
    var info=typeof(Scenario).GetField(field);if(!numberText.TryGetValue(field,out var text))numberText[field]=text=((float)info.GetValue(draft)).ToString("G6",CultureInfo.InvariantCulture);
    GUILayout.BeginHorizontal();GUILayout.Label(label,GUILayout.ExpandWidth(true));string edited=TextEntry(field,text,GUILayout.Width(96));GUILayout.EndHorizontal();
@@ -45,7 +45,7 @@ namespace NuclearCrashLab {
    if(labActive&&!panelVisible&&GUI.Button(new Rect(16,18,210,32),"Show Crash Lab controls"))panelVisible=true;
    if(!panelVisible)return;
    panelRect.width=Math.Min(438,Screen.width-24);panelRect.height=Math.Max(260,Math.Min(690,Screen.height-72));panelRect.x=Mathf.Clamp(panelRect.x,0,Math.Max(0,Screen.width-panelRect.width));panelRect.y=Mathf.Clamp(panelRect.y,0,Math.Max(0,Screen.height-panelRect.height));
-   panelRect=GUI.Window(284030,panelRect,DrawPanelWindow,"NUCLEAR CRASH LAB  0.6.0");
+   panelRect=GUI.Window(284030,panelRect,DrawPanelWindow,"NUCLEAR CRASH LAB  0.6.1");
   }
   void DrawPanelWindow(int id){
    if(clearTextFocusRequested){GUI.FocusControl(null);GUIUtility.keyboardControl=0;clearTextFocusRequested=false;textEntryFocused=false;}
@@ -58,7 +58,7 @@ namespace NuclearCrashLab {
    }else if(!ready){GUILayout.Label(state.Message);if(GUILayout.Button("Close laboratory"))UIAction(CloseIntegratedLab);}
    else{
     if(panelCatalog.Length==0)UIAction(RefreshPanelCatalog);
-    panelTab=GUILayout.Toolbar(panelTab,new[]{"Scenario","Missile","Loadout","Camera","Files"});
+    panelTab=GUILayout.Toolbar(panelTab,new[]{"Scenario","Missile","Loadout","Camera","Files","Timeline"});
     panelScroll=GUILayout.BeginScrollView(panelScroll,GUILayout.ExpandHeight(true));
     if(panelTab==0){
      GUILayout.Label("Find vehicle");vehicleFilter=TextEntry("vehicleFilter",vehicleFilter);
@@ -66,7 +66,11 @@ namespace NuclearCrashLab {
      if(visible.Length>0){int previous=Array.FindIndex(visible,e=>e.Key==draft.VehicleKey);int selected=CycleItem("Vehicle ("+visible.Length+")",previous,visible.Select(e=>e.Name).ToArray());if(previous!=selected||previous<0){draft.VehicleKey=visible[selected].Key;draft.Weapons=null;draft.LiveryIndex=-1;}}
      else GUILayout.Label("No matching loaded vehicles.");
      draft.Environment=Cycle("Impact surface",draft.Environment,surfaceOptions);
-     FloatInput("Altitude","Height above surface (m)");FloatInput("SpeedKmh","Initial speed (km/h)");FloatInput("Pitch","Nose pitch (+ down, degrees)");FloatInput("Descent","Velocity descent angle (degrees)");FloatInput("Yaw","Heading (degrees)");FloatInput("Roll","Roll (degrees)");FloatInput("X","Lateral offset X (m)");FloatInput("Z","Forward offset Z (m)");FloatInput("Duration","Trial duration (s)");FloatInput("Fuel","Fuel fraction (0 to 1)");FloatInput("Throttle","Throttle (0 to 1)");FloatInput("TimeScale","Simulation time scale");
+     FloatInput("Altitude","Height above surface (m)");FloatInput("SpeedKmh","Initial speed (km/h)");FloatInput("Pitch","Nose pitch (+ down, degrees)");FloatInput("Descent","Velocity descent angle (degrees)");FloatInput("Yaw","Heading (degrees)");FloatInput("Roll","Roll (degrees)");FloatInput("X","Lateral offset X (m)");FloatInput("Z","Forward offset Z (m)");
+     draft.ManualFinish=GUILayout.Toggle(draft.ManualFinish,"Free run · finish manually");
+     if(draft.ManualFinish)invalidNumbers.Remove("Duration");
+     else FloatInput("Duration","Trial duration (s)");
+     FloatInput("Fuel","Fuel fraction (0 to 1)");FloatInput("Throttle","Throttle (0 to 1)");FloatInput("TimeScale","Simulation time scale");
      draft.GearDown=GUILayout.Toggle(draft.GearDown,"Landing gear down");draft.EngineOn=GUILayout.Toggle(draft.EngineOn,"Engines on");draft.AutoSlow=GUILayout.Toggle(draft.AutoSlow,"Automatic impact slow motion");
      DrawWaypointMap();
     }else if(panelTab==1){
@@ -103,20 +107,25 @@ namespace NuclearCrashLab {
      GUI.enabled=state.Phase=="Running"&&!state.Paused&&!state.Recording;if(GUILayout.Button("Start optional video recording"))UIAction(()=>Handle(new Command{Id=Guid.NewGuid().ToString(),Action="record",Scenario=draft.Copy()}));GUI.enabled=true;
      if(state.Recording&&GUILayout.Button("Stop video recording"))SubmitUI("stop-record");
      GUILayout.Label("Camera firing requires a running trial and a position outside the vehicle. One active missile at a time. Cockpit is a seat view; MP4 requires FFmpeg.");
-    }else{
+    }else if(panelTab==4){
      GUILayout.Label("Output folder: "+outputRoot);GUILayout.Label("Optional FFmpeg executable:");string value=TextEntry("ffmpeg",encoderSetting.Value);if(value!=encoderSetting.Value)encoderSetting.Value=value;
      GUILayout.Label("Preset name");presetName=TextEntry("presetName",presetName);
      GUILayout.Label("Presets folder: "+Path.Combine(outputRoot,"Presets"));
      if(GUILayout.Button("Save named preset"))UIAction(()=>{if(invalidNumbers.Count>0)throw new FormatException("Finish entering valid numbers before saving");SavePreset(presetName,draft);});
      if(GUILayout.Button("Load named preset"))UIAction(()=>LoadPreset(presetName));
      if(!string.IsNullOrEmpty(presetMessage))GUILayout.Label(presetMessage);
-     if(GUILayout.Button("Run preset twice (A/B repeatability)"))UIAction(()=>{Validate(draft);Handle(new Command{Id=Guid.NewGuid().ToString(),Action="batch",Trials=new[]{draft.Copy(),draft.Copy()}});});
+     GUI.enabled=!draft.ManualFinish&&!busy&&!batchActive;
+     if(GUILayout.Button("Run preset twice (A/B repeatability)"))UIAction(()=>{if(invalidNumbers.Count>0)throw new FormatException("Finish entering valid numbers before running a batch");Handle(new Command{Id=Guid.NewGuid().ToString(),Action="batch",Trials=new[]{draft.Copy(),draft.Copy()}});});
+     GUI.enabled=true;
      if(batchActive&&GUILayout.Button("Cancel batch"))SubmitUI("cancel-batch");
      GUILayout.Label("Each run saves its scenario, native damage timeline, contacts, missile tracking and wall-clock frame times. Repeating conditions does not guarantee identical physics results.");
-    }
+    }else DrawTrialTimeline();
     GUILayout.EndScrollView();
     GUI.enabled=!busy&&!batchActive;GUILayout.BeginHorizontal();if(GUILayout.Button("Prepare / pause"))SubmitUI("prepare");if(GUILayout.Button("Run / repeat"))SubmitUI("run");GUILayout.EndHorizontal();GUI.enabled=true;
     GUILayout.BeginHorizontal();GUI.enabled=state.Phase=="Armed"&&!busy;if(GUILayout.Button("Release"))SubmitUI("release");GUI.enabled=state.Phase=="Running"&&!state.Paused;if(GUILayout.Button("Pause"))SubmitUI("pause");GUI.enabled=state.Phase=="Running"&&state.Paused;if(GUILayout.Button("Resume"))SubmitUI("resume");GUI.enabled=true;GUILayout.EndHorizontal();
+    GUI.enabled=state.Phase=="Running"&&!batchActive;
+    if(GUILayout.Button("Finish & save"))SubmitUI("finish");
+    GUI.enabled=true;
     GUILayout.Label(string.Format(CultureInfo.InvariantCulture,"{0:F2} s | damaged {1} | detached {2} | {3:F1} real FPS",state.Elapsed,state.DamagedParts,state.DetachedParts,state.RealFps));
     if(scenario.WaypointEnabled)GUILayout.Label(FormattableString.Invariant($"Waypoint {(state.WaypointReached?"reached":state.WaypointDistance.ToString("F0")+" m")} | {state.CurrentG:F2} g | peak {state.PeakG:F2} g"));
     GUILayout.Label(state.Message);if(!string.IsNullOrEmpty(state.LastError))GUILayout.Label(state.LastError);

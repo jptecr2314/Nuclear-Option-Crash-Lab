@@ -21,6 +21,7 @@ namespace NuclearCrashLab
   public bool MissilePrelaunchCue=true;
   public float MissileDelay=1,MissileDistance=800,MissileBearing=180,MissileElevation=0,MissileSpeedKmh=600;
   public int RecordWidth=2560,RecordHeight=1440,RecordFps=30;public float Duration=12;
+  public bool ManualFinish;
   public Scenario Copy(){var copy=(Scenario)MemberwiseClone();if(Weapons!=null)copy.Weapons=(string[])Weapons.Clone();return copy;}
  }
  public class Command {public string Id,Action;public int Index;public Scenario Scenario;public Scenario[] Trials;public string ContentMode;public string[] ModIds;public float X,Y,Z;}
@@ -46,5 +47,6 @@ namespace NuclearCrashLab
   public int CameraShells;
   public float WaypointDistance=-1,CurrentG,PeakG;
   public bool WaypointReached;
+  public string FinishReason="";
  }
 }

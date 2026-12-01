@@ -169,6 +169,7 @@ namespace NuclearCrashLab
     lab.Observe(()=>{
      var component=__0 as Component;var part=component?component.GetComponentInParent<UnitPart>():null;
      bool isTarget=part&&lab.owned.Contains(part);
+     if(isTarget)lab.AddTimelineOnce("first-missile-impact",part.name,"Native Missile.PenetrateObject");
      lab.missileEvents.Add(new{type=isTarget?"native-impact-target":"native-impact-other",shot=lab.state.MissilesLaunched,time=Time.time-lab.began,frame=lab.state.Frames,part=part?part.name:component?component.name:__0.GetType().Name,partId=part?part.GetInstanceID():0,position=new[]{__1.x,__1.y,__1.z},normal=new[]{__2.x,__2.y,__2.z},source="Missile.PenetrateObject called by native collision detection",targetOwned=isTarget});
     });
    }

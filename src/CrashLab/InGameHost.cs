@@ -99,7 +99,8 @@ namespace NuclearCrashLab {
   void ShutdownLab(){
    if(!labActive||closing)return;closing=true;
    try{
-    FinishPerformance();WritePerformance();StopRecording();state.Phase="Closing";ResetCameraRig();RemoveCameraTestInput();ResetCameraWeapons();DetachNativeCamera();ResetMissileTrial();
+    if(state.Phase=="Running")Observe(()=>FinishTrial("closed","Laboratory closed. Results saved."));
+    FinishPerformance();WritePerformance();StopRecording();state.Phase="Closing";ResetTimeline();ResetCameraRig();RemoveCameraTestInput();ResetCameraWeapons();DetachNativeCamera();ResetMissileTrial();
     telemetry?.Dispose();telemetry=null;contacts?.Dispose();contacts=null;eventLog?.Dispose();eventLog=null;
     if(target)Object.Destroy(target.gameObject);foreach(var part in owned)if(part)Object.Destroy(part.gameObject);owned.Clear();target=null;
     foreach(var item in hiddenBehaviours)if(item.Key)item.Key.enabled=item.Value;hiddenBehaviours.Clear();
@@ -108,7 +109,7 @@ namespace NuclearCrashLab {
     foreach(var item in hiddenListeners)if(item.Key)item.Key.enabled=item.Value;hiddenListeners.Clear();
     captureSession?.Dispose();captureSession=null;if(camera)Object.Destroy(camera.gameObject);camera=null;
     if(arena)Object.Destroy(arena);foreach(var item in stageObjects)if(item)Object.Destroy(item);stageObjects.Clear();arena=null;
-    foreach(var id in new[]{"controls","missiles","missile-impact","missile-collision-scope","missile-collision-hit","missile-tracking","local-ui","hud-reports","target-camera","camera-origin","menu-pause","menu-resume"})new Harmony("jp.nuclearoption.crashlab."+id).UnpatchSelf();
+    foreach(var id in new[]{"controls","missiles","missile-impact","missile-collision-scope","missile-collision-hit","missile-tracking","local-ui","hud-reports","target-camera","camera-origin","menu-pause","menu-resume","ejection-timeline"})new Harmony("jp.nuclearoption.crashlab."+id).UnpatchSelf();
     if(savedParser!=null)foreach(var pair in parserSettings)pair.Key.SetValue(savedParser,pair.Value);savedParser=null;parserSettings.Clear();
    }finally{Time.timeScale=savedScale;AudioListener.pause=savedAudioPause;labMenuOpen=false;Application.targetFrameRate=savedLimit;Application.runInBackground=savedBackground;Cursor.visible=savedCursor;Cursor.lockState=savedCursorLock;ready=false;busy=false;batchActive=false;batchCancel=false;labActive=false;closing=false;}
   }

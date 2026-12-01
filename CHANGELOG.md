@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+- Enable Free run in Scenario to run without the trial timer. Finish & save freezes the scene and saves results, even if the trial is already paused.
+- When you prepare another aircraft or exit the lab, the active trial is saved first. Batch runs still use timed scenarios.
+- The Timeline tab shows first contact, damage and detachment, native ejections, and when tracked physical pieces are removed. Entries are saved in timeline.json. A removal entry does not establish its cause.
+- Free runs retain a rolling sample of up to 60,000 frames for the performance report and report how many earlier samples were dropped.
+
 ## 0.6.0
 
 - Closing Esc restores the trial's audio and prior simulation speed. A trial paused in the lab stays paused until Resume.

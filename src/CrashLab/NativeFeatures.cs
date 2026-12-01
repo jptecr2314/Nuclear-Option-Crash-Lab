@@ -12,7 +12,7 @@ namespace NuclearCrashLab
 {
  public sealed partial class NativeLab
  {
-  sealed class PartWatch {public UnitPart Part;public string Name;public int Id;public float InitialHp;public bool Gone;public Renderer[] Visuals;public Collider[] Hulls;}
+  sealed class PartWatch {public UnitPart Part;public string Name;public int Id;public float InitialHp;public bool Gone,Detached;public Renderer[] Visuals;public Collider[] Hulls;}
   readonly List<PartWatch> watches=new List<PartWatch>();
   readonly List<DamageEvent> damageEvents=new List<DamageEvent>();
   readonly List<object> startupStages=new List<object>();
@@ -74,6 +74,14 @@ namespace NuclearCrashLab
    var watch=watches.FirstOrDefault(w=>ReferenceEquals(w.Part,part));if(watch==null)return null;
    if(type=="damage"||type=="first-contact"||type=="water-entry"||type=="joint-break"||type=="detached")MarkPerformanceImpact(type);
    var e=new DamageEvent{Sequence=damageEvents.Count+1,Time=Time.time-began,VideoFrame=state.Frames,PartId=watch.Id,Part=watch.Name,Type=type,Hp=part?part.hitPoints:0,Source=source,Force=force};damageEvents.Add(e);state.DamageEvents=damageEvents.Count;
+   if(type=="first-contact")AddTimelineOnce(type,watch.Name,source);
+   if(type=="water-entry")AddTimelineOnce(type,watch.Name,source);
+   if(type=="damage")AddTimelineOnce("first-damage",watch.Name,source);
+   if(type=="joint-break")AddTimelineOnce("first-joint-break",watch.Name,source);
+   if(type=="detached"){
+    watch.Detached=true;
+    AddTimelineOnce("first-detachment",watch.Name,source);
+   }
    if(type=="damage"&&state.FirstDamage=="")state.FirstDamage=e.Part;
    if((type=="detached"||type=="joint-break"||type=="destroyed")&&state.FirstFailure==""){state.FirstFailure=e.Part;state.FirstFailureTime=e.Time;Atomic(Path.Combine(takeDir,"first-failure.json"),e);}
    if(type!="damage")FlushEvent(e);return e;
@@ -85,7 +93,7 @@ namespace NuclearCrashLab
    if(!ready||state.Phase!="Running")return;
    SampleAircraftLoad();
    if(performanceActive)performanceSteps++;
-   Observe(()=>{foreach(var watch in watches)if(!watch.Part&&!watch.Gone){watch.Gone=true;Event(watch.Part,"destroyed","native part object destroyed");}
+   Observe(()=>{SampleObservedParts();
     if(scenario.Environment=="NativeWater"&&!state.WaterEntry&&owned.Any(p=>p&&p.transform.position.y<=Datum.LocalSeaY)){state.WaterEntry=true;if(state.FirstContactTime<0)state.FirstContactTime=Time.time-began;Event(owned.FirstOrDefault(p=>p),"water-entry","Observed crossing of native sea datum; not a collider contact");}
    });
   }
@@ -163,9 +171,16 @@ namespace NuclearCrashLab
     if(hits.Length>0&&(hits[0].collider is TerrainCollider||hits[0].collider.name.IndexOf("terrain",StringComparison.OrdinalIgnoreCase)>=0)){state.Surface="Native terrain collider: "+hits[0].collider.name;return hits[0].point+Vector3.up*.05f;}
    }throw new Exception("No native static ground surface found near the reference airbase");
   }
+  void ValidateBatch(Scenario[] trials)
+  {
+   if(trials==null||trials.Length==0||trials.Length>25)throw new Exception("A batch must contain 1 to 25 trials");
+   foreach(var trial in trials){
+    if(trial==null||trial.ManualFinish)throw new InvalidOperationException("Batch runs require a timed scenario");
+    Validate(trial);
+   }
+  }
   IEnumerator Batch(Scenario[] trials)
   {
-   if(trials==null||trials.Length==0||trials.Length>25)throw new Exception("A batch must contain 1 to 25 trials");foreach(var trial in trials)Validate(trial);
    batchActive=true;batchCancel=false;state.BatchCount=trials.Length;state.BatchIndex=0;string folder=Path.Combine(outputRoot,"Batches",DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6));Directory.CreateDirectory(folder);state.BatchFolder=Path.GetFullPath(folder);var results=new List<object>();
    bool completed=false;try{
     for(int i=0;i<trials.Length&&!batchCancel;i++){
